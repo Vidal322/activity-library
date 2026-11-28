@@ -279,3 +279,77 @@ func TestOpenRoutesNeedNoSession(t *testing.T) {
 			res.StatusCode, http.StatusOK, loginRes)
 	}
 }
+
+// TestRequireMembershipGatesTheLibrary is #56's definition of done: four callers
+// against GET /v1/games, and only the member gets in. Each case rewrites the
+// seeded session account rather than seeding its own, so the session row is
+// identical in all four and only the account's standing varies.
+//
+// The deleted admin keeps a live session on purpose. Deleting an account
+// revokes its sessions, so through the real path requireAuth would refuse it
+// first; this case reaches the active check behind it, the one that stops an
+// account whose revocation was missed.
+func TestRequireMembershipGatesTheLibrary(t *testing.T) {
+	cases := []struct {
+		name       string
+		role       string
+		active     bool
+		cookie     *http.Cookie
+		wantStatus int
+		wantError  string
+	}{
+		{"no session", "member", true, nil, http.StatusUnauthorized, msgNotAuthenticated},
+		{"outsider", "outsider", true, testSessionCookie(), http.StatusForbidden, msgNotMember},
+		{"deleted admin", "admin", false, testSessionCookie(), http.StatusUnauthorized, msgNotAuthenticated},
+		{"member", "member", true, testSessionCookie(), http.StatusOK, ""},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			srv, pool := newAuthedTestServer(t)
+
+			if _, err := pool.Exec(testContext(t),
+				`UPDATE users SET role = $1, active = $2 WHERE id = $3`,
+				c.role, c.active, testSessionUserID,
+			); err != nil {
+				t.Fatalf("could not set the session account's standing: %v", err)
+			}
+
+			res, body := doWithCookie(t, http.MethodGet, srv.URL+"/v1/games", c.cookie)
+
+			if res.StatusCode != c.wantStatus {
+				t.Fatalf("status = %d, want %d — body %s", res.StatusCode, c.wantStatus, body)
+			}
+			if c.wantError != "" {
+				assertErrorMessage(t, body, c.wantError)
+			}
+		})
+	}
+}
+
+// TestRequireMembershipClearsADeletedAccountsCookie pins the half a browser acts
+// on, as TestRequireAuthClearsACookieItRefuses does for a dead session: a
+// deleted account's cookie will never work again, so it is dropped.
+func TestRequireMembershipClearsADeletedAccountsCookie(t *testing.T) {
+	srv, pool := newAuthedTestServer(t)
+
+	if _, err := pool.Exec(testContext(t),
+		`UPDATE users SET active = false WHERE id = $1`, testSessionUserID,
+	); err != nil {
+		t.Fatalf("could not delete the session account: %v", err)
+	}
+
+	res, _ := doWithCookie(t, http.MethodGet, srv.URL+"/v1/games", testSessionCookie())
+	cleared := sessionCookieFrom(t, res)
+
+	if cleared.Value != "" {
+		t.Errorf("the cleared cookie still carries a value: %q", cleared.Value)
+	}
+	if cleared.MaxAge >= 0 {
+		t.Errorf("Max-Age = %d, want it negative so the browser drops the cookie now", cleared.MaxAge)
+	}
+}
+
+func testSessionCookie() *http.Cookie {
+	return &http.Cookie{Name: sessionCookieName, Value: testSessionToken}
+}

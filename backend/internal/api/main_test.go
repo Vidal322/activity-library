@@ -134,14 +134,17 @@ func newAuthedTestServer(t *testing.T) (*httptest.Server, *pgxpool.Pool) {
 // placeholder: nothing on these routes verifies a password, and paying for a
 // real argon2 hash here would add a tenth of a second to every test that only
 // wants to get past the middleware.
+//
+// The account is a member because every game and taxonomy route sits behind
+// requireMembership; the column default, outsider, would see a 403 everywhere.
 func seedSession(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 
 	ctx := testContext(t)
 
 	_, err := pool.Exec(ctx,
-		`INSERT INTO users (id, name, email, pass_hash)
-		 VALUES ($1, 'Session User', $2, 'not-a-real-hash')`,
+		`INSERT INTO users (id, name, email, pass_hash, role)
+		 VALUES ($1, 'Session User', $2, 'not-a-real-hash', 'member')`,
 		testSessionUserID, sessionUserEmail,
 	)
 	if err != nil {
