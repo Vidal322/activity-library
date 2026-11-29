@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -23,7 +24,11 @@ type Invitation struct {
 
 const createInvitationQuery = `
 	INSERT INTO invitations (email, token_hash, invited_by, expires_at)
-	VALUES (@email, @token_hash, @invited_by, @expires_at)
+	SELECT @email, @token_hash, @invited_by, @expires_at
+	WHERE NOT EXISTS (
+		SELECT 1 FROM users
+		WHERE lower(email) = lower(@email) AND active
+	)
 	RETURNING id, email, token_hash, invited_by, accepted_by, revoked_by,
 	          created_at, expires_at, accepted_at, revoked_at
 `
@@ -48,6 +53,9 @@ func CreateInvitation(
 
 	invitation, err := pgx.CollectExactlyOneRow(rows, pgx.RowToStructByName[Invitation])
 	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return Invitation{}, constraintErr("invitations_email_is_user", ErrConflict)
+		}
 		return Invitation{}, classify(err)
 	}
 	return invitation, nil

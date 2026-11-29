@@ -119,6 +119,39 @@ func TestCreateInvitationAfterRevokingTheOpenOne(t *testing.T) {
 	}
 }
 
+func TestCreateInvitationRefusesAnActiveUser(t *testing.T) {
+	pool, ctx := usersTest(t)
+
+	admin := insertUser(t, pool, ctx, "Ana Marques", "ana@example.test", "admin", nil)
+	insertUser(t, pool, ctx, "Already Here", "taken@example.test", "member", nil)
+
+	for _, email := range []string{"taken@example.test", "TAKEN@example.test", "ana@example.test"} {
+		_, err := store.CreateInvitation(ctx, pool, email, admin, "hash-"+email, time.Now().Add(invitationLifetime))
+		assertConstraint(t, err, store.ErrConflict, "invitations_email_is_user")
+	}
+
+	var open int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM invitations`).Scan(&open); err != nil {
+		t.Fatalf("could not count invitations: %v", err)
+	}
+	if open != 0 {
+		t.Errorf("invitations = %d, want 0 after every create was refused", open)
+	}
+}
+
+func TestCreateInvitationForAnInactiveUser(t *testing.T) {
+	pool, ctx := usersTest(t)
+
+	admin := insertUser(t, pool, ctx, "Ana Marques", "ana@example.test", "admin", nil)
+	gone := insertUser(t, pool, ctx, "Gone", "gone@example.test", "member", nil)
+
+	if _, err := pool.Exec(ctx, `UPDATE users SET active = false WHERE id = $1`, gone); err != nil {
+		t.Fatalf("could not deactivate the account: %v", err)
+	}
+
+	newInvitation(t, pool, ctx, "gone@example.test", admin, "hash-gone")
+}
+
 // TestGetInvitationByTokenHashFindsTheRightInvitation guards against a WHERE
 // clause that reads the wrong row: with a single invitation in the table, a
 // query matching everything would pass too.

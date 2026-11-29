@@ -185,6 +185,52 @@ func TestHandleCreateInvitationRefusesASecondOpenInvitation(t *testing.T) {
 	assertErrorMessage(t, body, "that email already has an open invitation")
 }
 
+func TestHandleCreateInvitationRefusesALiveMember(t *testing.T) {
+	baseURL, pool := newAdminTestServer(t)
+
+	for _, u := range []struct{ email, role string }{
+		{"member@example.test", "member"},
+		{"admin@example.test", "admin"},
+	} {
+		if _, err := pool.Exec(testContext(t),
+			`INSERT INTO users (name, email, pass_hash, role) VALUES ('Existing', $1, 'not-a-real-hash', $2)`,
+			u.email, u.role,
+		); err != nil {
+			t.Fatalf("could not seed %s: %v", u.email, err)
+		}
+	}
+
+	tests := []struct {
+		name  string
+		email string
+	}{
+		{"member", "member@example.test"},
+		{"admin", "admin@example.test"},
+		{"different case", "MEMBER@example.test"},
+	}
+
+	for _, tt := range tests {
+		status, body := send(t, http.MethodPost, baseURL+"/v1/invitations", `{"email":"`+tt.email+`"}`, true)
+		if status != http.StatusConflict {
+			t.Errorf("%s: status = %d, want %d — body %s", tt.name, status, http.StatusConflict, body)
+			continue
+		}
+		assertErrorMessage(t, body, "that email already belongs to a member")
+	}
+}
+
+func TestHandleCreateInvitationAllowsAnInactiveAccount(t *testing.T) {
+	baseURL, pool := newAdminTestServer(t)
+
+	if _, err := pool.Exec(testContext(t),
+		`INSERT INTO users (name, email, pass_hash, role, active) VALUES ('Gone', 'gone@example.test', 'not-a-real-hash', 'member', false)`,
+	); err != nil {
+		t.Fatalf("could not seed the inactive account: %v", err)
+	}
+
+	invite(t, baseURL, "gone@example.test")
+}
+
 // TestHandleLookupInvitationIsPublicAndMinimal pins both halves of the route's
 // contract: no session is needed, and nothing beyond the address and expiry is
 // given to whoever holds the link.

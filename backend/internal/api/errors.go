@@ -32,6 +32,7 @@ var conflictMessages = map[string]string{
 	"game_inspirations_pkey":        "that game is already listed as an inspiration",
 	"invitations_pending_email_key": "that email already has an open invitation",
 	"join_requests_pending":         "you already have a pending join request",
+	"invitations_email_is_user":     "that email already belongs to a member",
 }
 
 var invalidMessages = map[string]string{

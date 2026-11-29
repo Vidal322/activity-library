@@ -4,6 +4,9 @@ docs/
 /backend/api
 /backend/bin/
 
+# delve binaries left behind by debug sessions
+__debug_bin*
+
 # generated from backend/.env by scripts/pgadmin-servers.py
 /docker/pgadmin/servers.json
 
