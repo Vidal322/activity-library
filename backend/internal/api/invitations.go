@@ -272,7 +272,7 @@ func newInvitationsList(invitations []store.Invitation) invitationList {
 }
 
 func (s *Server) handleListInvitations(w http.ResponseWriter, r *http.Request) {
-	invitations, err := store.ListInvitations(r.Context(), s.pool)
+	invitations, err := store.ListOpenInvitations(r.Context(), s.pool)
 	if err != nil {
 		s.writeStoreError(w, err)
 		return

@@ -204,16 +204,18 @@ func RevokeInvitation(
 }
 
 const listOpenInvitationsQuery = `
-        SELECT id, email, token_hash, invited_by, accepted_by, revoked_by,
-               created_at, expires_at, accepted_at, revoked_at
-        FROM invitations
-        WHERE accepted_at IS NULL
-          AND revoked_at IS NULL
-          AND expires_at > now()
-        ORDER BY created_at, id
+	SELECT id, email, token_hash, invited_by, accepted_by, revoked_by,
+	       created_at, expires_at, accepted_at, revoked_at
+	FROM invitations
+	WHERE accepted_at IS NULL
+	  AND revoked_at IS NULL
+	  AND expires_at > now()
+	ORDER BY created_at, id
 `
 
-func ListInvitations(ctx context.Context, pool *pgxpool.Pool) ([]Invitation, error) {
+// ListOpenInvitations returns the invitations that can still be accepted,
+// oldest first.
+func ListOpenInvitations(ctx context.Context, pool *pgxpool.Pool) ([]Invitation, error) {
 	rows, err := pool.Query(ctx, listOpenInvitationsQuery)
 	if err != nil {
 		return nil, classify(err)
