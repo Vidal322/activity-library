@@ -418,3 +418,108 @@ func TestHandleRevokeInvitationIsForAdmins(t *testing.T) {
 		t.Fatalf("status = %d, want %d — body %s", status, http.StatusForbidden, body)
 	}
 }
+
+type invitationsList struct {
+	Invitations []invitationDetail `json:"invitations"`
+}
+
+func listInvitations(t *testing.T, baseURL string) (string, invitationsList) {
+	t.Helper()
+
+	status, raw := send(t, http.MethodGet, baseURL+"/v1/invitations", ``, true)
+	if status != http.StatusOK {
+		t.Fatalf("status = %d, want %d — body %s", status, http.StatusOK, raw)
+	}
+
+	var got invitationsList
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatalf("could not decode the response %s: %v", raw, err)
+	}
+
+	return string(raw), got
+}
+
+func TestHandleListInvitationsReturnsOnlyOpenInvitations(t *testing.T) {
+	baseURL, pool := newAdminTestServer(t)
+
+	open := invite(t, baseURL, "open@example.test")
+	revoked := invite(t, baseURL, "revoked@example.test")
+	expired := invite(t, baseURL, "expired@example.test")
+	accepted := invite(t, baseURL, "accepted@example.test")
+
+	if status, body := send(t, http.MethodPost, baseURL+"/v1/invitations/"+revoked.ID+"/revoke", ``, true); status != http.StatusOK {
+		t.Fatalf("revoke: status = %d, want %d — body %s", status, http.StatusOK, body)
+	}
+	if _, err := pool.Exec(testContext(t),
+		`UPDATE invitations SET expires_at = now() - interval '1 minute' WHERE id = $1`, expired.ID,
+	); err != nil {
+		t.Fatalf("could not expire the invitation: %v", err)
+	}
+	if status, body := send(t, http.MethodPost, baseURL+"/v1/invitations/accept", acceptBody(accepted.Token), false); status != http.StatusCreated {
+		t.Fatalf("accept: status = %d, want %d — body %s", status, http.StatusCreated, body)
+	}
+
+	raw, got := listInvitations(t, baseURL)
+
+	if len(got.Invitations) != 1 {
+		t.Fatalf("got %d invitations, want 1: %s", len(got.Invitations), raw)
+	}
+
+	inv := got.Invitations[0]
+	if inv.ID != open.ID || inv.Email != "open@example.test" {
+		t.Errorf("invitation = %s <%s>, want %s <%s>", inv.ID, inv.Email, open.ID, "open@example.test")
+	}
+	if inv.InvitedBy != testSessionUserID {
+		t.Errorf("InvitedBy = %q, want %q", inv.InvitedBy, testSessionUserID)
+	}
+	if inv.ExpiresAt.IsZero() || inv.CreatedAt.IsZero() {
+		t.Errorf("timestamps not returned: %+v", inv)
+	}
+}
+
+func TestHandleListInvitationsCarriesNoSecret(t *testing.T) {
+	baseURL, pool := newAdminTestServer(t)
+
+	created := invite(t, baseURL, "new@example.test")
+
+	var hash string
+	if err := pool.QueryRow(testContext(t),
+		`SELECT token_hash FROM invitations WHERE id = $1`, created.ID,
+	).Scan(&hash); err != nil {
+		t.Fatalf("could not read the invitation back: %v", err)
+	}
+
+	raw, _ := listInvitations(t, baseURL)
+
+	if strings.Contains(raw, created.Token) {
+		t.Errorf("the list carries the raw token: %s", raw)
+	}
+	if strings.Contains(raw, hash) {
+		t.Errorf("the list carries the token hash: %s", raw)
+	}
+}
+
+func TestHandleListInvitationsIsAnEmptyArray(t *testing.T) {
+	baseURL, _ := newAdminTestServer(t)
+
+	raw, _ := listInvitations(t, baseURL)
+
+	if strings.TrimSpace(raw) != `{"invitations":[]}` {
+		t.Errorf("body = %s, want an empty invitations array", raw)
+	}
+}
+
+func TestHandleListInvitationsIsForAdmins(t *testing.T) {
+	srv, _ := newAuthedTestServer(t)
+
+	status, body := send(t, http.MethodGet, srv.URL+"/v1/invitations", ``, true)
+	if status != http.StatusForbidden {
+		t.Fatalf("member: status = %d, want %d — body %s", status, http.StatusForbidden, body)
+	}
+	assertErrorMessage(t, body, msgNotAdmin)
+
+	status, body = send(t, http.MethodGet, srv.URL+"/v1/invitations", ``, false)
+	if status != http.StatusUnauthorized {
+		t.Fatalf("anonymous: status = %d, want %d — body %s", status, http.StatusUnauthorized, body)
+	}
+}

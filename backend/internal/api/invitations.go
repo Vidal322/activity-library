@@ -30,6 +30,10 @@ type invitationDetail struct {
 	RevokedAt  *time.Time `json:"revoked_at"`
 }
 
+type invitationList struct {
+	Invitations []invitationDetail `json:"invitations"`
+}
+
 func newInvitationDetail(i store.Invitation) invitationDetail {
 	return invitationDetail{
 		ID:         i.ID,
@@ -256,5 +260,27 @@ func (s *Server) handleRevokeInvitation(w http.ResponseWriter, r *http.Request) 
 	err = writeJSON(w, http.StatusOK, newInvitationDetail(inv))
 	if err != nil {
 		slog.Error("Could not write invitation revoked response", "error", err)
+	}
+}
+
+func newInvitationsList(invitations []store.Invitation) invitationList {
+	result := make([]invitationDetail, 0, len(invitations))
+	for _, j := range invitations {
+		result = append(result, newInvitationDetail(j))
+	}
+	return invitationList{result}
+}
+
+func (s *Server) handleListInvitations(w http.ResponseWriter, r *http.Request) {
+	invitations, err := store.ListInvitations(r.Context(), s.pool)
+	if err != nil {
+		s.writeStoreError(w, err)
+		return
+	}
+	result := newInvitationsList(invitations)
+
+	err = writeJSON(w, http.StatusOK, result)
+	if err != nil {
+		slog.Error("Could not write list active invitations response", "error", err)
 	}
 }

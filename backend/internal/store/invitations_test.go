@@ -393,3 +393,57 @@ func TestRevokeInvitationRefusesAClosedOne(t *testing.T) {
 		}
 	}
 }
+
+func TestListOpenInvitationsOnlyListsOpenOldestFirst(t *testing.T) {
+	pool, ctx := usersTest(t)
+
+	admin := insertUser(t, pool, ctx, "Ana Marques", "ana@example.test", "admin", nil)
+
+	newer := newInvitation(t, pool, ctx, "newer@example.test", admin, "hash-newer")
+	older := newInvitation(t, pool, ctx, "older@example.test", admin, "hash-older")
+	expired := newInvitation(t, pool, ctx, "expired@example.test", admin, "hash-expired")
+	revoked := newInvitation(t, pool, ctx, "revoked@example.test", admin, "hash-revoked")
+	accepted := newInvitation(t, pool, ctx, "accepted@example.test", admin, "hash-accepted")
+
+	setup := []struct {
+		query string
+		id    string
+	}{
+		{`UPDATE invitations SET created_at = now() - interval '1 day' WHERE id = $1`, older.ID},
+		{`UPDATE invitations SET expires_at = now() - interval '1 minute' WHERE id = $1`, expired.ID},
+		{`UPDATE invitations SET revoked_at = now(), revoked_by = invited_by WHERE id = $1`, revoked.ID},
+		{`UPDATE invitations SET accepted_at = now(), accepted_by = invited_by WHERE id = $1`, accepted.ID},
+	}
+	for _, s := range setup {
+		if _, err := pool.Exec(ctx, s.query, s.id); err != nil {
+			t.Fatalf("could not set up invitation %s: %v", s.id, err)
+		}
+	}
+
+	got, err := store.ListOpenInvitations(ctx, pool)
+	if err != nil {
+		t.Fatalf("could not list the open invitations: %v", err)
+	}
+
+	if len(got) != 2 {
+		t.Fatalf("got %d invitations, want 2: %+v", len(got), got)
+	}
+	if got[0].ID != older.ID || got[1].ID != newer.ID {
+		t.Errorf("order = [%s %s], want [%s %s]", got[0].ID, got[1].ID, older.ID, newer.ID)
+	}
+	if got[0].Email != "older@example.test" || got[0].InvitedBy != admin || got[0].TokenHash != "hash-older" {
+		t.Errorf("invitation fields not read back: %+v", got[0])
+	}
+}
+
+func TestListOpenInvitationsIsEmptyWithNoInvitations(t *testing.T) {
+	pool, ctx := usersTest(t)
+
+	got, err := store.ListOpenInvitations(ctx, pool)
+	if err != nil {
+		t.Fatalf("could not list the open invitations: %v", err)
+	}
+	if len(got) != 0 {
+		t.Errorf("got %d invitations, want none", len(got))
+	}
+}
