@@ -1,6 +1,8 @@
 package config
 
 import (
+	"errors"
+	"fmt"
 	"log/slog"
 	"time"
 
@@ -8,10 +10,12 @@ import (
 )
 
 type Config struct {
-	Addr       string           `env:"ADDR" envDefault:":8080"`
-	DB         DBConfig         `                              envPrefix:"DB_"`
-	Session    SessionConfig    `                              envPrefix:"SESSION_"`
-	Invitation InvitationConfig `                              envPrefix:"INVITATION_"`
+	Addr       string           `env:"ADDR"         envDefault:":8080"`
+	AppBaseURL string           `env:"APP_BASE_URL" envDefault:"http://localhost:5173"`
+	DB         DBConfig         `                                                      envPrefix:"DB_"`
+	Session    SessionConfig    `                                                      envPrefix:"SESSION_"`
+	Invitation InvitationConfig `                                                      envPrefix:"INVITATION_"`
+	Mail       MailConfig       `                                                      envPrefix:"MAIL_"`
 }
 
 type DBConfig struct {
@@ -29,12 +33,72 @@ type InvitationConfig struct {
 	TTL time.Duration `env:"TTL" envDefault:"168h"`
 }
 
+const (
+	MailTransportLog  = "log"
+	MailTransportSMTP = "smtp"
+)
+
+type MailConfig struct {
+	Transport string        `env:"TRANSPORT" envDefault:"log"`
+	Host      string        `env:"HOST"`
+	Port      int           `env:"PORT"      envDefault:"587"`
+	Username  string        `env:"USERNAME"`
+	Password  string        `env:"PASSWORD"`
+	From      string        `env:"FROM"`
+	Timeout   time.Duration `env:"TIMEOUT"   envDefault:"10s"`
+}
+
+func (c MailConfig) validate() error {
+	switch c.Transport {
+	case MailTransportLog:
+		return nil
+
+	case MailTransportSMTP:
+		var missing []error
+		for _, field := range []struct{ name, value string }{
+			{"MAIL_HOST", c.Host},
+			{"MAIL_USERNAME", c.Username},
+			{"MAIL_PASSWORD", c.Password},
+			{"MAIL_FROM", c.From},
+		} {
+			if field.value == "" {
+				missing = append(missing, fmt.Errorf("%s is required when MAIL_TRANSPORT=smtp", field.name))
+			}
+		}
+		return errors.Join(missing...)
+
+	default:
+		return fmt.Errorf("MAIL_TRANSPORT must be %q or %q, got %q", MailTransportLog, MailTransportSMTP, c.Transport)
+	}
+}
+
+func (c MailConfig) LogValue() slog.Value {
+	password := "[redacted]"
+	if c.Password == "" {
+		password = "unset"
+	}
+
+	return slog.GroupValue(
+		slog.String("transport", c.Transport),
+		slog.String("host", c.Host),
+		slog.Int("port", c.Port),
+		slog.String("username", c.Username),
+		slog.String("password", password),
+		slog.String("from", c.From),
+		slog.Duration("timeout", c.Timeout),
+	)
+}
+
 // Load reads the process environment only. Populating that environment from a
 // .env file is a development concern handled once, at startup, in main.
 func Load() (Config, error) {
 	var cfg Config
 	err := env.Parse(&cfg)
-	return cfg, err
+	if err != nil {
+		return cfg, err
+	}
+
+	return cfg, cfg.Mail.validate()
 }
 
 func (c DBConfig) LogValue() slog.Value {

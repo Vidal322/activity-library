@@ -20,6 +20,9 @@ var envKeys = []string{
 	"ADDR",
 	"DB_DSN", "DB_MAX_CONNS", "DB_MIN_CONNS",
 	"SESSION_TTL", "SESSION_COOKIE_SECURE",
+	"INVITATION_TTL", "APP_BASE_URL",
+	"MAIL_TRANSPORT", "MAIL_HOST", "MAIL_PORT", "MAIL_USERNAME",
+	"MAIL_PASSWORD", "MAIL_FROM", "MAIL_TIMEOUT",
 	// The unprefixed spellings the prefix tests set. They are listed so that
 	// clearing happens for them too: a stray TTL in a developer's shell would
 	// otherwise be read straight into SessionConfig if the envPrefix tag were
@@ -212,5 +215,102 @@ func TestDBConfigLogValueReportsUnset(t *testing.T) {
 
 	if output := buf.String(); !strings.Contains(output, "unset") {
 		t.Errorf("log output = %s, want it to contain unset", output)
+	}
+}
+
+func TestLoadConfigMailDefaults(t *testing.T) {
+	setEnv(t, map[string]string{"DB_DSN": testDSN})
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() returned an unexpected error: %v", err)
+	}
+
+	if cfg.Mail.Transport != MailTransportLog {
+		t.Errorf("Mail.Transport = %q, want %q", cfg.Mail.Transport, MailTransportLog)
+	}
+	if cfg.Mail.Port != 587 {
+		t.Errorf("Mail.Port = %d, want 587", cfg.Mail.Port)
+	}
+	if cfg.Mail.Timeout != 10*time.Second {
+		t.Errorf("Mail.Timeout = %v, want 10s", cfg.Mail.Timeout)
+	}
+	if cfg.AppBaseURL != "http://localhost:5173" {
+		t.Errorf("AppBaseURL = %q, want http://localhost:5173", cfg.AppBaseURL)
+	}
+}
+
+func TestLoadConfigSMTP(t *testing.T) {
+	setEnv(t, map[string]string{
+		"DB_DSN":         testDSN,
+		"MAIL_TRANSPORT": "smtp",
+		"MAIL_HOST":      "smtp.example.com",
+		"MAIL_PORT":      "465",
+		"MAIL_USERNAME":  "sender@example.com",
+		"MAIL_PASSWORD":  "app-password",
+		"MAIL_FROM":      "sender@example.com",
+	})
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() returned an unexpected error: %v", err)
+	}
+
+	if cfg.Mail.Host != "smtp.example.com" || cfg.Mail.Port != 465 || cfg.Mail.Password != "app-password" {
+		t.Errorf("Mail = %+v, want the values from the environment", cfg.Mail)
+	}
+}
+
+func TestLoadConfigSMTPRequiresCredentials(t *testing.T) {
+	setEnv(t, map[string]string{
+		"DB_DSN":         testDSN,
+		"MAIL_TRANSPORT": "smtp",
+		"MAIL_HOST":      "smtp.example.com",
+	})
+
+	_, err := Load()
+	if err == nil {
+		t.Fatal("Load() accepted MAIL_TRANSPORT=smtp without credentials, want an error")
+	}
+	for _, name := range []string{"MAIL_USERNAME", "MAIL_PASSWORD", "MAIL_FROM"} {
+		if !strings.Contains(err.Error(), name) {
+			t.Errorf("error %q does not name %s", err, name)
+		}
+	}
+	if strings.Contains(err.Error(), "MAIL_HOST") {
+		t.Errorf("error %q names MAIL_HOST, which was set", err)
+	}
+}
+
+func TestLoadConfigRejectsUnknownMailTransport(t *testing.T) {
+	setEnv(t, map[string]string{"DB_DSN": testDSN, "MAIL_TRANSPORT": "sendgrid"})
+
+	_, err := Load()
+	if err == nil {
+		t.Fatal("Load() accepted an unknown MAIL_TRANSPORT, want an error")
+	}
+	if !strings.Contains(err.Error(), "MAIL_TRANSPORT") {
+		t.Errorf("error %q does not name MAIL_TRANSPORT", err)
+	}
+}
+
+func TestMailConfigLogValueDoesNotLeakPassword(t *testing.T) {
+	var buf bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&buf, nil))
+
+	logger.Info("config loaded", "mail", MailConfig{
+		Transport: MailTransportSMTP,
+		Host:      "smtp.example.com",
+		Password:  "hunter2",
+	})
+
+	output := buf.String()
+	if strings.Contains(output, "hunter2") {
+		t.Errorf("log output leaked the mail password: %s", output)
+	}
+	for _, want := range []string{"mail.password=[redacted]", "mail.host=smtp.example.com"} {
+		if !strings.Contains(output, want) {
+			t.Errorf("log output = %s, want it to contain %s", output, want)
+		}
 	}
 }
