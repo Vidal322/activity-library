@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Vidal322/activity-library/internal/config"
+	"github.com/Vidal322/activity-library/internal/mail"
 )
 
 const (
@@ -29,12 +30,14 @@ const (
 type Server struct {
 	config config.Config
 	pool   *pgxpool.Pool
+	mailer mail.Mailer
 }
 
-func NewServer(cfg config.Config, pool *pgxpool.Pool) *Server {
+func NewServer(cfg config.Config, pool *pgxpool.Pool, mailer mail.Mailer) *Server {
 	return &Server{
 		config: cfg,
 		pool:   pool,
+		mailer: mailer,
 	}
 }
 

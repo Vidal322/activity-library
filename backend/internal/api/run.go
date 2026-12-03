@@ -11,6 +11,7 @@ import (
 	"github.com/joho/godotenv"
 
 	"github.com/Vidal322/activity-library/internal/config"
+	"github.com/Vidal322/activity-library/internal/mail"
 	"github.com/Vidal322/activity-library/internal/store"
 )
 
@@ -53,7 +54,14 @@ func Run(version string) error {
 		return fmt.Errorf("run migrations: %w", err)
 	}
 
-	srv := NewServer(cfg, pool)
+	mailer, err := mail.New(cfg.Mail)
+	if err != nil {
+		return fmt.Errorf("configure mail: %w", err)
+	}
+
+	slog.Info("Mail transport ready", "mail", cfg.Mail)
+
+	srv := NewServer(cfg, pool, mailer)
 
 	slog.Info("Starting activity-library api", "version", version)
 

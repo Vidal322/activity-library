@@ -13,6 +13,7 @@ import (
 
 	"github.com/Vidal322/activity-library/internal/auth"
 	"github.com/Vidal322/activity-library/internal/config"
+	"github.com/Vidal322/activity-library/internal/mail"
 	"github.com/Vidal322/activity-library/internal/testutil"
 )
 
@@ -64,6 +65,7 @@ func newTestServer(t *testing.T) (*httptest.Server, *pgxpool.Pool) {
 // that care about that attribute set it themselves.
 func testConfig() config.Config {
 	return config.Config{
+		AppBaseURL: testAppBaseURL,
 		Session: config.SessionConfig{
 			TTL:          testSessionTTL,
 			CookieSecure: false,
@@ -74,18 +76,45 @@ func testConfig() config.Config {
 	}
 }
 
+const testAppBaseURL = "http://app.test"
+
+// testMailers holds the recorder behind each running test server, keyed by its
+// URL, so a test that only has the URL can read what the server sent.
+var testMailers = map[string]*mail.Recorder{}
+
 // newTestServerWithConfig is newTestServer for the tests that need a particular
 // configuration rather than the default one.
 func newTestServerWithConfig(t *testing.T, cfg config.Config) (*httptest.Server, *pgxpool.Pool) {
 	t.Helper()
 
+	return newTestServerWithMailer(t, cfg, mail.NewRecorder(false))
+}
+
+func newTestServerWithMailer(t *testing.T, cfg config.Config, mailer *mail.Recorder) (*httptest.Server, *pgxpool.Pool) {
+	t.Helper()
+
 	pool := testutil.RequirePool(t)
 	testutil.Truncate(t, pool)
 
-	srv := httptest.NewServer(NewServer(cfg, pool).routes())
-	t.Cleanup(srv.Close)
+	srv := httptest.NewServer(NewServer(cfg, pool, mailer).routes())
+	testMailers[srv.URL] = mailer
+	t.Cleanup(func() {
+		srv.Close()
+		delete(testMailers, srv.URL)
+	})
 
 	return srv, pool
+}
+
+func sentMail(t *testing.T, baseURL string) []mail.Message {
+	t.Helper()
+
+	mailer, ok := testMailers[baseURL]
+	if !ok {
+		t.Fatalf("no test mailer for %s", baseURL)
+	}
+
+	return mailer.Sent()
 }
 
 // testContext bounds a setup query and ties it to the test's lifetime.
