@@ -1,10 +1,12 @@
 package api
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 	"net/http"
-	"net/mail"
+	netmail "net/mail"
+	"net/url"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -13,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Vidal322/activity-library/internal/auth"
+	"github.com/Vidal322/activity-library/internal/mail"
 	"github.com/Vidal322/activity-library/internal/store"
 )
 
@@ -48,11 +51,12 @@ func newInvitationDetail(i store.Invitation) invitationDetail {
 	}
 }
 
-// createdInvitation carries the raw token, which exists nowhere else: only its
-// hash is stored. Until invitations are emailed, the admin passes it on by hand.
+// createdInvitation carries the accept link only when the email could not be
+// sent, so the admin can pass it on by hand.
 type createdInvitation struct {
 	invitationDetail
-	Token string `json:"token"`
+	EmailSent bool   `json:"email_sent"`
+	AcceptURL string `json:"accept_url,omitempty"`
 }
 
 type createInvitationRequest struct {
@@ -68,7 +72,7 @@ func (req createInvitationRequest) validate() string {
 		return fmt.Sprintf("email must not be longer than %d characters", maxEmail)
 	}
 
-	addr, err := mail.ParseAddress(req.Email)
+	addr, err := netmail.ParseAddress(req.Email)
 	if err != nil || addr.Address != req.Email {
 		return "email is not a valid address"
 	}
@@ -117,14 +121,39 @@ func (s *Server) handleCreateInvitation(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	err = writeJSON(w, http.StatusCreated, createdInvitation{
+	acceptURL := s.invitationAcceptURL(token)
+	resp := createdInvitation{
 		invitationDetail: newInvitationDetail(invitation),
-		Token:            token,
-	})
+		EmailSent:        s.sendInvitation(r.Context(), invitation, acceptURL),
+	}
+	if !resp.EmailSent {
+		resp.AcceptURL = acceptURL
+	}
+
+	err = writeJSON(w, http.StatusCreated, resp)
 	if err != nil {
 		slog.Error("Could not write invitation created response", "error", err)
 		return
 	}
+}
+
+// The token goes in the fragment, which browsers never send to a server, so it
+// stays out of access logs and Referer headers.
+func (s *Server) invitationAcceptURL(token string) string {
+	return strings.TrimRight(s.config.AppBaseURL, "/") + "/invite#token=" + url.QueryEscape(token)
+}
+
+func (s *Server) sendInvitation(ctx context.Context, invitation store.Invitation, acceptURL string) bool {
+	msg, err := mail.InvitationMessage(invitation.Email, acceptURL, invitation.ExpiresAt)
+	if err == nil {
+		err = s.mailer.Send(ctx, msg)
+	}
+	if err != nil {
+		slog.ErrorContext(ctx, "Could not send invitation email", "invitation_id", invitation.ID, "error", err)
+		return false
+	}
+
+	return true
 }
 
 // invitationPreview is what the invitee sees before signing up.

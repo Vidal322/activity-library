@@ -2,8 +2,10 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -11,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Vidal322/activity-library/internal/auth"
+	"github.com/Vidal322/activity-library/internal/mail"
 )
 
 // These tests drive the invitation endpoints over a real socket. Creating and
@@ -63,9 +66,14 @@ func send(t *testing.T, method, url, body string, authed bool) (int, []byte) {
 	return res.StatusCode, raw
 }
 
-// invite creates an invitation through the endpoint and returns the response,
-// which is the only place the raw token can be read.
-func invite(t *testing.T, baseURL, email string) createdInvitation {
+type invited struct {
+	createdInvitation
+	Token string
+}
+
+// invite creates an invitation through the endpoint and reads the raw token
+// out of the email it sent, which is the only place it exists.
+func invite(t *testing.T, baseURL, email string) invited {
 	t.Helper()
 
 	status, body := send(t, http.MethodPost, baseURL+"/v1/invitations", `{"email":"`+email+`"}`, true)
@@ -78,14 +86,37 @@ func invite(t *testing.T, baseURL, email string) createdInvitation {
 		t.Fatalf("could not decode the response %s: %v", body, err)
 	}
 
-	return got
+	sent := sentMail(t, baseURL)
+	if len(sent) == 0 {
+		t.Fatal("no invitation email was sent")
+	}
+
+	return invited{got, tokenFromText(t, sent[len(sent)-1].Body)}
+}
+
+func tokenFromText(t *testing.T, text string) string {
+	t.Helper()
+
+	prefix := testAppBaseURL + "/invite#token="
+	start := strings.Index(text, prefix)
+	if start < 0 {
+		t.Fatalf("no accept link in %q", text)
+	}
+
+	link := strings.Fields(text[start+len(prefix):])[0]
+	token, err := url.QueryUnescape(link)
+	if err != nil {
+		t.Fatalf("could not unescape the token %q: %v", link, err)
+	}
+
+	return token
 }
 
 func acceptBody(token string) string {
 	return `{"token":"` + token + `","name":"New Person","password":"` + testPassword + `"}`
 }
 
-func TestHandleCreateInvitationReturnsTheToken(t *testing.T) {
+func TestHandleCreateInvitationStoresTheMailedToken(t *testing.T) {
 	baseURL, pool := newAdminTestServer(t)
 
 	got := invite(t, baseURL, "  new@example.test ")
@@ -100,8 +131,7 @@ func TestHandleCreateInvitationReturnsTheToken(t *testing.T) {
 		t.Errorf("ExpiresAt - CreatedAt = %v, want the configured %v", got.ExpiresAt.Sub(got.CreatedAt), testInvitationTTL)
 	}
 
-	// The token in the response must be the one whose hash was stored, and the
-	// hash itself must never reach the wire.
+	// The mailed token must be the one whose hash was stored.
 	var stored string
 	if err := pool.QueryRow(testContext(t),
 		`SELECT token_hash FROM invitations WHERE id = $1`, got.ID,
@@ -109,7 +139,74 @@ func TestHandleCreateInvitationReturnsTheToken(t *testing.T) {
 		t.Fatalf("could not read the invitation back: %v", err)
 	}
 	if stored != auth.HashToken(got.Token) {
-		t.Error("the stored hash is not the hash of the returned token")
+		t.Error("the stored hash is not the hash of the mailed token")
+	}
+}
+
+func TestHandleCreateInvitationSendsOneEmail(t *testing.T) {
+	baseURL, _ := newAdminTestServer(t)
+
+	status, body := send(t, http.MethodPost, baseURL+"/v1/invitations", `{"email":"new@example.test"}`, true)
+	if status != http.StatusCreated {
+		t.Fatalf("status = %d, want %d — body %s", status, http.StatusCreated, body)
+	}
+
+	sent := sentMail(t, baseURL)
+	if len(sent) != 1 {
+		t.Fatalf("sent %d emails, want exactly 1: %+v", len(sent), sent)
+	}
+	if sent[0].To != "new@example.test" {
+		t.Errorf("To = %q, want new@example.test", sent[0].To)
+	}
+	token := tokenFromText(t, sent[0].Body)
+
+	var got map[string]any
+	if err := json.Unmarshal(body, &got); err != nil {
+		t.Fatalf("could not decode the response %s: %v", body, err)
+	}
+	if got["email_sent"] != true {
+		t.Errorf("email_sent = %v, want true", got["email_sent"])
+	}
+	if _, ok := got["accept_url"]; ok {
+		t.Errorf("the response carries accept_url although the email was sent: %s", body)
+	}
+	if strings.Contains(string(body), token) {
+		t.Errorf("the response carries the raw token although the email was sent: %s", body)
+	}
+}
+
+func TestHandleCreateInvitationSurvivesAFailedEmail(t *testing.T) {
+	failing := mail.NewRecorder(false)
+	failing.Err = errors.New("smtp is down")
+
+	srv, pool := newTestServerWithMailer(t, testConfig(), failing)
+	seedSession(t, pool)
+	if _, err := pool.Exec(testContext(t),
+		`UPDATE users SET role = 'admin' WHERE id = $1`, testSessionUserID,
+	); err != nil {
+		t.Fatalf("could not promote the session account: %v", err)
+	}
+
+	status, body := send(t, http.MethodPost, srv.URL+"/v1/invitations", `{"email":"new@example.test"}`, true)
+	if status != http.StatusCreated {
+		t.Fatalf("status = %d, want %d — body %s", status, http.StatusCreated, body)
+	}
+
+	var got createdInvitation
+	if err := json.Unmarshal(body, &got); err != nil {
+		t.Fatalf("could not decode the response %s: %v", body, err)
+	}
+	if got.EmailSent {
+		t.Error("EmailSent = true, want false when the mailer fails")
+	}
+	if got.AcceptURL == "" {
+		t.Fatalf("no accept_url fallback in %s", body)
+	}
+
+	token := tokenFromText(t, got.AcceptURL)
+	status, body = send(t, http.MethodPost, srv.URL+"/v1/invitations/accept", acceptBody(token), false)
+	if status != http.StatusCreated {
+		t.Fatalf("accepting the fallback link: status = %d, want %d — body %s", status, http.StatusCreated, body)
 	}
 }
 
