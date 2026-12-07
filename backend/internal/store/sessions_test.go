@@ -303,3 +303,133 @@ func TestSessionsRejectAnEmptyTokenHash(t *testing.T) {
 		t.Fatalf("error = %v, want store.ErrInvalid", err)
 	}
 }
+
+// TestRevokeAllSessionsForUserEndsEverySession is issue #63's store half. A
+// person signed in on two devices has to lose both: revoking only one would
+// leave the other browsing after the account lost its standing.
+func TestRevokeAllSessionsForUserEndsEverySession(t *testing.T) {
+	pool, ctx := usersTest(t)
+
+	ana := insertUser(t, pool, ctx, "Ana Marques", "ana@example.test", "member", nil)
+	newSession(t, pool, ctx, ana, "hash-ana-laptop")
+	newSession(t, pool, ctx, ana, "hash-ana-phone")
+
+	if err := store.RevokeAllSessionsForUser(ctx, pool, ana); err != nil {
+		t.Fatalf("could not revoke the sessions: %v", err)
+	}
+
+	for _, hash := range []string{"hash-ana-laptop", "hash-ana-phone"} {
+		if _, err := store.GetSession(ctx, pool, hash); !errors.Is(err, store.ErrNotFound) {
+			t.Errorf("session %s: error = %v, want store.ErrNotFound", hash, err)
+		}
+	}
+}
+
+// TestRevokeAllSessionsForUserLeavesOtherAccountsAlone guards the WHERE clause:
+// without it, removing one member would sign out the whole organization.
+func TestRevokeAllSessionsForUserLeavesOtherAccountsAlone(t *testing.T) {
+	pool, ctx := usersTest(t)
+
+	ana := insertUser(t, pool, ctx, "Ana Marques", "ana@example.test", "member", nil)
+	bruno := insertUser(t, pool, ctx, "Bruno Costa", "bruno@example.test", "admin", nil)
+
+	newSession(t, pool, ctx, ana, "hash-ana")
+	newSession(t, pool, ctx, bruno, "hash-bruno")
+
+	if err := store.RevokeAllSessionsForUser(ctx, pool, ana); err != nil {
+		t.Fatalf("could not revoke Ana's sessions: %v", err)
+	}
+
+	if _, err := store.GetSession(ctx, pool, "hash-bruno"); err != nil {
+		t.Fatalf("Bruno's session did not survive Ana's revocation: %v", err)
+	}
+}
+
+// TestRevokeAllSessionsForUserWithNoSessions records that an account that is
+// not signed in anywhere is not an error. The callers revoke as part of a
+// larger change, and that change must not fail just because there was nothing
+// to sign out.
+func TestRevokeAllSessionsForUserWithNoSessions(t *testing.T) {
+	pool, ctx := usersTest(t)
+
+	ana := insertUser(t, pool, ctx, "Ana Marques", "ana@example.test", "member", nil)
+
+	if err := store.RevokeAllSessionsForUser(ctx, pool, ana); err != nil {
+		t.Fatalf("error = %v, want nil for an account with no sessions", err)
+	}
+}
+
+// TestRevokeAllSessionsForUserKeepsTheFirstRevocationTime pins the
+// revoked_at IS NULL clause: revoking twice must not rewrite when a session
+// actually stopped working.
+func TestRevokeAllSessionsForUserKeepsTheFirstRevocationTime(t *testing.T) {
+	pool, ctx := usersTest(t)
+
+	ana := insertUser(t, pool, ctx, "Ana Marques", "ana@example.test", "member", nil)
+	newSession(t, pool, ctx, ana, "hash-ana")
+
+	first := time.Now().Add(-time.Hour).Truncate(time.Microsecond)
+	if _, err := pool.Exec(ctx,
+		`UPDATE sessions SET revoked_at = $1 WHERE token_hash = $2`, first, "hash-ana",
+	); err != nil {
+		t.Fatalf("could not revoke the session: %v", err)
+	}
+
+	if err := store.RevokeAllSessionsForUser(ctx, pool, ana); err != nil {
+		t.Fatalf("could not revoke the sessions: %v", err)
+	}
+
+	var revokedAt time.Time
+	if err := pool.QueryRow(ctx,
+		`SELECT revoked_at FROM sessions WHERE token_hash = $1`, "hash-ana",
+	).Scan(&revokedAt); err != nil {
+		t.Fatalf("could not read revoked_at: %v", err)
+	}
+	if !revokedAt.Equal(first) {
+		t.Errorf("revoked_at = %v, want the original %v", revokedAt, first)
+	}
+}
+
+// TestRevokeAllSessionsForUserJoinsTheCallersTransaction is the "same
+// transaction" half of issue #63. If the role change that triggered the
+// revocation rolls back, the sessions must still work; if it commits, they
+// must not. A function that quietly used the pool instead of the transaction
+// it was given would pass the other tests and fail this one.
+func TestRevokeAllSessionsForUserJoinsTheCallersTransaction(t *testing.T) {
+	pool, ctx := usersTest(t)
+
+	ana := insertUser(t, pool, ctx, "Ana Marques", "ana@example.test", "member", nil)
+	newSession(t, pool, ctx, ana, "hash-ana")
+
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatalf("could not begin a transaction: %v", err)
+	}
+	if err := store.RevokeAllSessionsForUser(ctx, tx, ana); err != nil {
+		t.Fatalf("could not revoke inside the transaction: %v", err)
+	}
+	if err := tx.Rollback(ctx); err != nil {
+		t.Fatalf("could not roll back: %v", err)
+	}
+
+	if _, err := store.GetSession(ctx, pool, "hash-ana"); err != nil {
+		t.Fatalf("session was revoked by a transaction that rolled back: %v", err)
+	}
+
+	tx, err = pool.Begin(ctx)
+	if err != nil {
+		t.Fatalf("could not begin a transaction: %v", err)
+	}
+	defer tx.Rollback(ctx)
+
+	if err := store.RevokeAllSessionsForUser(ctx, tx, ana); err != nil {
+		t.Fatalf("could not revoke inside the transaction: %v", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatalf("could not commit: %v", err)
+	}
+
+	if _, err := store.GetSession(ctx, pool, "hash-ana"); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("error = %v, want store.ErrNotFound after the commit", err)
+	}
+}
