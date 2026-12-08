@@ -83,14 +83,10 @@ func DeleteSession(ctx context.Context, pool *pgxpool.Pool, tokenHash string) er
 	return nil
 }
 
-// execer is the one method revoking needs, so it can run inside the caller's
-// transaction: a pgx.Tx and a *pgxpool.Pool both satisfy it.
 type execer interface {
 	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
 }
 
-// Sessions already revoked keep their original revoked_at, so the column keeps
-// recording when each session actually stopped working.
 const revokeAllSessionsForUserQuery = `
 	UPDATE sessions
 	SET revoked_at = now()
@@ -98,11 +94,6 @@ const revokeAllSessionsForUserQuery = `
 	  AND revoked_at IS NULL
 `
 
-// RevokeAllSessionsForUser ends every session userID holds. Callers that take
-// standing away (removal, demotion, deletion, password change) pass the
-// transaction that changes the role or active flag, so the change and the
-// revocation commit together or not at all. An account with no sessions is not
-// an error: there is simply nothing to revoke.
 func RevokeAllSessionsForUser(ctx context.Context, q execer, userID string) error {
 	if _, err := q.Exec(ctx, revokeAllSessionsForUserQuery, userID); err != nil {
 		return classify(err)

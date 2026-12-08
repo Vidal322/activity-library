@@ -304,9 +304,6 @@ func TestSessionsRejectAnEmptyTokenHash(t *testing.T) {
 	}
 }
 
-// TestRevokeAllSessionsForUserEndsEverySession is issue #63's store half. A
-// person signed in on two devices has to lose both: revoking only one would
-// leave the other browsing after the account lost its standing.
 func TestRevokeAllSessionsForUserEndsEverySession(t *testing.T) {
 	pool, ctx := usersTest(t)
 
@@ -325,8 +322,6 @@ func TestRevokeAllSessionsForUserEndsEverySession(t *testing.T) {
 	}
 }
 
-// TestRevokeAllSessionsForUserLeavesOtherAccountsAlone guards the WHERE clause:
-// without it, removing one member would sign out the whole organization.
 func TestRevokeAllSessionsForUserLeavesOtherAccountsAlone(t *testing.T) {
 	pool, ctx := usersTest(t)
 
@@ -345,10 +340,6 @@ func TestRevokeAllSessionsForUserLeavesOtherAccountsAlone(t *testing.T) {
 	}
 }
 
-// TestRevokeAllSessionsForUserWithNoSessions records that an account that is
-// not signed in anywhere is not an error. The callers revoke as part of a
-// larger change, and that change must not fail just because there was nothing
-// to sign out.
 func TestRevokeAllSessionsForUserWithNoSessions(t *testing.T) {
 	pool, ctx := usersTest(t)
 
@@ -359,9 +350,6 @@ func TestRevokeAllSessionsForUserWithNoSessions(t *testing.T) {
 	}
 }
 
-// TestRevokeAllSessionsForUserKeepsTheFirstRevocationTime pins the
-// revoked_at IS NULL clause: revoking twice must not rewrite when a session
-// actually stopped working.
 func TestRevokeAllSessionsForUserKeepsTheFirstRevocationTime(t *testing.T) {
 	pool, ctx := usersTest(t)
 
@@ -390,11 +378,6 @@ func TestRevokeAllSessionsForUserKeepsTheFirstRevocationTime(t *testing.T) {
 	}
 }
 
-// TestRevokeAllSessionsForUserJoinsTheCallersTransaction is the "same
-// transaction" half of issue #63. If the role change that triggered the
-// revocation rolls back, the sessions must still work; if it commits, they
-// must not. A function that quietly used the pool instead of the transaction
-// it was given would pass the other tests and fail this one.
 func TestRevokeAllSessionsForUserJoinsTheCallersTransaction(t *testing.T) {
 	pool, ctx := usersTest(t)
 
