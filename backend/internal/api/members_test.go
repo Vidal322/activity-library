@@ -1,0 +1,184 @@
+package api
+
+import (
+	"encoding/json"
+	"io"
+	"net/http"
+	"testing"
+	"time"
+)
+
+const testMemberID = "10000000-0000-7000-8000-0000000000c1"
+
+func sendWithCookie(t *testing.T, method, url string, cookie *http.Cookie) int {
+	t.Helper()
+
+	req, err := http.NewRequest(method, url, nil)
+	if err != nil {
+		t.Fatalf("could not build %s %s: %v", method, url, err)
+	}
+	req.AddCookie(cookie)
+
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("%s %s: %v", method, url, err)
+	}
+	defer res.Body.Close()
+	io.Copy(io.Discard, res.Body)
+
+	return res.StatusCode
+}
+
+func roleOf(t *testing.T, baseURL, id string) string {
+	t.Helper()
+
+	status, raw := send(t, http.MethodGet, baseURL+"/v1/users/"+id, ``, true)
+	if status != http.StatusOK {
+		t.Fatalf("read user: status = %d, want %d — body %s", status, http.StatusOK, raw)
+	}
+
+	var got userDetail
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatalf("could not decode the user %s: %v", raw, err)
+	}
+
+	return got.Role
+}
+
+func TestHandleRemoveMemberEndsTheirSessionImmediately(t *testing.T) {
+	baseURL, pool := newAdminTestServer(t)
+	ctx := testContext(t)
+
+	memberID := seedAccount(t, ctx, pool, testEmail, testPassword, true)
+	if _, err := pool.Exec(ctx, `UPDATE users SET role = 'member' WHERE id = $1`, memberID); err != nil {
+		t.Fatalf("could not admit the member: %v", err)
+	}
+	cookie := login(t, baseURL, testEmail, testPassword)
+
+	if status := sendWithCookie(t, http.MethodGet, baseURL+"/v1/games", cookie); status != http.StatusOK {
+		t.Fatalf("before removal: status = %d, want %d", status, http.StatusOK)
+	}
+
+	status, raw := send(t, http.MethodDelete, baseURL+"/v1/members/"+memberID, ``, true)
+	if status != http.StatusOK {
+		t.Fatalf("remove: status = %d, want %d — body %s", status, http.StatusOK, raw)
+	}
+
+	if status := sendWithCookie(t, http.MethodGet, baseURL+"/v1/auth/me", cookie); status != http.StatusUnauthorized {
+		t.Fatalf("after removal: status = %d, want %d", status, http.StatusUnauthorized)
+	}
+}
+
+func TestHandleRemoveMemberKeepsTheirAuthorship(t *testing.T) {
+	baseURL, pool := newAdminTestServer(t)
+	ctx := testContext(t)
+
+	insertNamedAuthor(t, ctx, pool, testMemberID, "Rita Sousa")
+	if _, err := pool.Exec(ctx, `UPDATE users SET role = 'member' WHERE id = $1`, testMemberID); err != nil {
+		t.Fatalf("could not admit the member: %v", err)
+	}
+	insertGame(t, ctx, pool, testGame{
+		ID:              testGamePublishedNewer,
+		Title:           "Corrida dos Sacos",
+		Description:     "Saltar até à meta.",
+		MinParticipants: ptr(int32(4)),
+		MaxParticipants: ptr(int32(20)),
+		DurationMin:     ptr(int32(10)),
+		DurationMax:     ptr(int32(20)),
+		NoMaterials:     true,
+		PublishState:    "published",
+		CreatedAt:       time.Now(),
+		Authors:         []string{testMemberID},
+	})
+
+	status, raw := send(t, http.MethodDelete, baseURL+"/v1/members/"+testMemberID, ``, true)
+	if status != http.StatusOK {
+		t.Fatalf("remove: status = %d, want %d — body %s", status, http.StatusOK, raw)
+	}
+
+	var removed userDetail
+	if err := json.Unmarshal(raw, &removed); err != nil {
+		t.Fatalf("could not decode the response %s: %v", raw, err)
+	}
+	if removed.Role != "outsider" || !removed.Active {
+		t.Errorf("role = %q, active = %v, want an active outsider", removed.Role, removed.Active)
+	}
+
+	status, raw = getGame(t, baseURL, testGamePublishedNewer)
+	if status != http.StatusOK {
+		t.Fatalf("read game: status = %d, want %d — body %s", status, http.StatusOK, raw)
+	}
+
+	var game gameDetail
+	if err := json.Unmarshal(raw, &game); err != nil {
+		t.Fatalf("could not decode the game %s: %v", raw, err)
+	}
+	if len(game.Authors) != 1 || game.Authors[0].ID != testMemberID || game.Authors[0].Name != "Rita Sousa" {
+		t.Errorf("authors = %+v, want only Rita Sousa (%s)", game.Authors, testMemberID)
+	}
+}
+
+func TestHandleRemoveMemberRefusesTheLastAdmin(t *testing.T) {
+	baseURL, _ := newAdminTestServer(t)
+
+	status, raw := send(t, http.MethodDelete, baseURL+"/v1/members/"+testSessionUserID, ``, true)
+	if status != http.StatusConflict {
+		t.Fatalf("status = %d, want %d — body %s", status, http.StatusConflict, raw)
+	}
+	assertErrorMessage(t, raw, "the organization must keep at least one admin")
+
+	if role := roleOf(t, baseURL, testSessionUserID); role != "admin" {
+		t.Errorf("role = %q, want the admin left in place", role)
+	}
+}
+
+func TestHandleRemoveMemberRefusesAnOutsider(t *testing.T) {
+	baseURL, pool := newAdminTestServer(t)
+
+	insertNamedAuthor(t, testContext(t), pool, testMemberID, "Rita Sousa")
+
+	status, raw := send(t, http.MethodDelete, baseURL+"/v1/members/"+testMemberID, ``, true)
+	if status != http.StatusConflict {
+		t.Fatalf("status = %d, want %d — body %s", status, http.StatusConflict, raw)
+	}
+	assertErrorMessage(t, raw, "that account is not a member of the organization")
+}
+
+func TestHandleRemoveMemberRefusesABadID(t *testing.T) {
+	baseURL, _ := newAdminTestServer(t)
+
+	status, raw := send(t, http.MethodDelete, baseURL+"/v1/members/not-a-uuid", ``, true)
+	if status != http.StatusBadRequest {
+		t.Errorf("malformed: status = %d, want %d — body %s", status, http.StatusBadRequest, raw)
+	}
+
+	status, raw = send(t, http.MethodDelete, baseURL+"/v1/members/"+testMemberID, ``, true)
+	if status != http.StatusNotFound {
+		t.Errorf("unknown: status = %d, want %d — body %s", status, http.StatusNotFound, raw)
+	}
+}
+
+func TestHandleRemoveMemberIsForAdmins(t *testing.T) {
+	srv, pool := newAuthedTestServer(t)
+	ctx := testContext(t)
+
+	insertNamedAuthor(t, ctx, pool, testMemberID, "Rita Sousa")
+	if _, err := pool.Exec(ctx, `UPDATE users SET role = 'member' WHERE id = $1`, testMemberID); err != nil {
+		t.Fatalf("could not admit the member: %v", err)
+	}
+
+	status, raw := send(t, http.MethodDelete, srv.URL+"/v1/members/"+testMemberID, ``, true)
+	if status != http.StatusForbidden {
+		t.Fatalf("member: status = %d, want %d — body %s", status, http.StatusForbidden, raw)
+	}
+	assertErrorMessage(t, raw, msgNotAdmin)
+
+	status, raw = send(t, http.MethodDelete, srv.URL+"/v1/members/"+testMemberID, ``, false)
+	if status != http.StatusUnauthorized {
+		t.Fatalf("anonymous: status = %d, want %d — body %s", status, http.StatusUnauthorized, raw)
+	}
+
+	if role := roleOf(t, srv.URL, testMemberID); role != "member" {
+		t.Errorf("role = %q, want the member left in place", role)
+	}
+}

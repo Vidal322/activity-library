@@ -33,6 +33,8 @@ var conflictMessages = map[string]string{
 	"invitations_pending_email_key": "that email already has an open invitation",
 	"join_requests_pending":         "you already have a pending join request",
 	"invitations_email_is_user":     "that email already belongs to a member",
+	"users_last_admin":              "the organization must keep at least one admin",
+	"users_not_member":              "that account is not a member of the organization",
 }
 
 var invalidMessages = map[string]string{
