@@ -35,10 +35,12 @@ var conflictMessages = map[string]string{
 	"invitations_email_is_user":     "that email already belongs to a member",
 	"users_last_admin":              "the organization must keep at least one admin",
 	"users_not_member":              "that account is not a member of the organization",
+	"users_role_unchanged":          "that account already has that role",
 }
 
 var invalidMessages = map[string]string{
 	"users_name_check":                            "name must not be empty",
+	"users_member_role":                           "role must be member or admin",
 	"users_email_check":                           "email must not be empty",
 	"category_families_name_check":                "name must not be empty",
 	"categories_name_check":                       "name must not be empty",

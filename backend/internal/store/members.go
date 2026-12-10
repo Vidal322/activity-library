@@ -16,17 +16,18 @@ const lockLiveAdminsQuery = `
 	FOR UPDATE
 `
 
-const removeMemberQuery = `
+const changeMemberRoleQuery = `
 	UPDATE users
-	SET role = 'outsider'
+	SET role = $2
 	WHERE id = $1
 	  AND active
 	  AND role IN ('member', 'admin')
+	  AND role <> $2
 	RETURNING id, name, email, pass_hash, img, role, active, created_at, updated_at
 `
 
-const liveUserExistsQuery = `
-	SELECT EXISTS (SELECT 1 FROM users WHERE id = $1 AND active)
+const liveUserRoleQuery = `
+	SELECT role FROM users WHERE id = $1 AND active
 `
 
 const countLiveAdminsQuery = `
@@ -37,6 +38,17 @@ const countLiveAdminsQuery = `
 `
 
 func RemoveMember(ctx context.Context, pool *pgxpool.Pool, userID string) (User, error) {
+	return changeMemberRole(ctx, pool, userID, "outsider")
+}
+
+func SetMemberRole(ctx context.Context, pool *pgxpool.Pool, userID string, role string) (User, error) {
+	if role != "member" && role != "admin" {
+		return User{}, constraintErr("users_member_role", ErrInvalid)
+	}
+	return changeMemberRole(ctx, pool, userID, role)
+}
+
+func changeMemberRole(ctx context.Context, pool *pgxpool.Pool, userID string, role string) (User, error) {
 	tx, err := pool.Begin(ctx)
 	if err != nil {
 		return User{}, classify(err)
@@ -48,29 +60,31 @@ func RemoveMember(ctx context.Context, pool *pgxpool.Pool, userID string) (User,
 		return User{}, classify(err)
 	}
 
-	rows, err := tx.Query(ctx, removeMemberQuery, userID)
+	rows, err := tx.Query(ctx, changeMemberRoleQuery, userID, role)
 	if err != nil {
 		return User{}, classify(err)
 	}
 
 	user, err := pgx.CollectExactlyOneRow(rows, pgx.RowToStructByName[User])
 	if errors.Is(err, pgx.ErrNoRows) {
-		return User{}, notAMember(ctx, tx, userID)
+		return User{}, explainUnchangedRole(ctx, tx, userID)
 	}
 	if err != nil {
 		return User{}, classify(err)
 	}
 
-	var admins int
-	if err := tx.QueryRow(ctx, countLiveAdminsQuery).Scan(&admins); err != nil {
-		return User{}, classify(err)
-	}
-	if locked.RowsAffected() > 0 && admins == 0 {
-		return User{}, constraintErr("users_last_admin", ErrConflict)
-	}
+	if role != "admin" {
+		var admins int
+		if err := tx.QueryRow(ctx, countLiveAdminsQuery).Scan(&admins); err != nil {
+			return User{}, classify(err)
+		}
+		if locked.RowsAffected() > 0 && admins == 0 {
+			return User{}, constraintErr("users_last_admin", ErrConflict)
+		}
 
-	if err := RevokeAllSessionsForUser(ctx, tx, userID); err != nil {
-		return User{}, err
+		if err := RevokeAllSessionsForUser(ctx, tx, userID); err != nil {
+			return User{}, err
+		}
 	}
 
 	if err := tx.Commit(ctx); err != nil {
@@ -80,13 +94,13 @@ func RemoveMember(ctx context.Context, pool *pgxpool.Pool, userID string) (User,
 	return user, nil
 }
 
-func notAMember(ctx context.Context, tx pgx.Tx, userID string) error {
-	var exists bool
-	if err := tx.QueryRow(ctx, liveUserExistsQuery, userID).Scan(&exists); err != nil {
+func explainUnchangedRole(ctx context.Context, tx pgx.Tx, userID string) error {
+	var current string
+	if err := tx.QueryRow(ctx, liveUserRoleQuery, userID).Scan(&current); err != nil {
 		return classify(err)
 	}
-	if !exists {
-		return ErrNotFound
+	if current == "outsider" {
+		return constraintErr("users_not_member", ErrConflict)
 	}
-	return constraintErr("users_not_member", ErrConflict)
+	return constraintErr("users_role_unchanged", ErrConflict)
 }
