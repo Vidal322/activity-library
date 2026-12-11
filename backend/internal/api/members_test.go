@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 )
@@ -338,5 +339,84 @@ func TestHandleSetMemberRoleIsForAdmins(t *testing.T) {
 
 	if role := roleOf(t, srv.URL, testSessionUserID); role != "member" {
 		t.Errorf("role = %q, want the caller unable to promote themselves", role)
+	}
+}
+
+func listMembers(t *testing.T, baseURL string) (string, memberList) {
+	t.Helper()
+
+	status, raw := send(t, http.MethodGet, baseURL+"/v1/members", ``, true)
+	if status != http.StatusOK {
+		t.Fatalf("status = %d, want %d — body %s", status, http.StatusOK, raw)
+	}
+
+	var got memberList
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatalf("could not decode the response %s: %v", raw, err)
+	}
+
+	return string(raw), got
+}
+
+func TestHandleListMembersReturnsTheOrganization(t *testing.T) {
+	baseURL, pool := newAdminTestServer(t)
+	ctx := testContext(t)
+
+	insertNamedAuthor(t, ctx, pool, testMemberID, "Rita Sousa")
+	if _, err := pool.Exec(ctx, `UPDATE users SET role = 'member' WHERE id = $1`, testMemberID); err != nil {
+		t.Fatalf("could not admit the member: %v", err)
+	}
+	insertNamedAuthor(t, ctx, pool, "10000000-0000-7000-8000-0000000000c2", "Rui Costa")
+
+	raw, got := listMembers(t, baseURL)
+
+	if len(got.Members) != 2 {
+		t.Fatalf("got %d members, want 2 — body %s", len(got.Members), raw)
+	}
+	if got.Members[0].ID != testMemberID || got.Members[0].Role != "member" {
+		t.Errorf("members[0] = %+v, want Rita as member", got.Members[0])
+	}
+	if got.Members[0].Email != testMemberID+"@example.test" {
+		t.Errorf("members[0].email = %q, want %q", got.Members[0].Email, testMemberID+"@example.test")
+	}
+	if got.Members[1].ID != testSessionUserID || got.Members[1].Role != "admin" {
+		t.Errorf("members[1] = %+v, want the session admin", got.Members[1])
+	}
+	if strings.Contains(raw, "pass_hash") || strings.Contains(raw, "not-a-real-hash") {
+		t.Errorf("body leaks the password hash: %s", raw)
+	}
+}
+
+func TestHandleListMembersDropsARemovedMember(t *testing.T) {
+	baseURL, pool := newAdminTestServer(t)
+	ctx := testContext(t)
+
+	insertNamedAuthor(t, ctx, pool, testMemberID, "Rita Sousa")
+	if _, err := pool.Exec(ctx, `UPDATE users SET role = 'member' WHERE id = $1`, testMemberID); err != nil {
+		t.Fatalf("could not admit the member: %v", err)
+	}
+
+	if status, raw := send(t, http.MethodDelete, baseURL+"/v1/members/"+testMemberID, ``, true); status != http.StatusOK {
+		t.Fatalf("remove: status = %d, want %d — body %s", status, http.StatusOK, raw)
+	}
+
+	raw, got := listMembers(t, baseURL)
+	if len(got.Members) != 1 || got.Members[0].ID != testSessionUserID {
+		t.Errorf("members = %s, want only the session admin", raw)
+	}
+}
+
+func TestHandleListMembersIsForAdmins(t *testing.T) {
+	srv, _ := newAuthedTestServer(t)
+
+	status, raw := send(t, http.MethodGet, srv.URL+"/v1/members", ``, true)
+	if status != http.StatusForbidden {
+		t.Fatalf("member: status = %d, want %d — body %s", status, http.StatusForbidden, raw)
+	}
+	assertErrorMessage(t, raw, msgNotAdmin)
+
+	status, raw = send(t, http.MethodGet, srv.URL+"/v1/members", ``, false)
+	if status != http.StatusUnauthorized {
+		t.Fatalf("anonymous: status = %d, want %d — body %s", status, http.StatusUnauthorized, raw)
 	}
 }

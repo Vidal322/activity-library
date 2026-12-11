@@ -104,3 +104,25 @@ func explainUnchangedRole(ctx context.Context, tx pgx.Tx, userID string) error {
 	}
 	return constraintErr("users_role_unchanged", ErrConflict)
 }
+
+const listMembersQuery = `
+	SELECT id, name, email, pass_hash, img, role, active, created_at, updated_at
+	FROM users
+	WHERE active
+	  AND role IN ('member', 'admin')
+	ORDER BY lower(name), id
+`
+
+func ListMembers(ctx context.Context, pool *pgxpool.Pool) ([]User, error) {
+	rows, err := pool.Query(ctx, listMembersQuery)
+	if err != nil {
+		return nil, classify(err)
+	}
+
+	members, err := pgx.CollectRows(rows, pgx.RowToStructByName[User])
+	if err != nil {
+		return nil, classify(err)
+	}
+
+	return members, nil
+}

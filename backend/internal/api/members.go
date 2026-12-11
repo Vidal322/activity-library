@@ -61,3 +61,33 @@ func (s *Server) handleSetMemberRole(w http.ResponseWriter, r *http.Request) {
 		slog.Error("Failed to write set member role response", "error", err)
 	}
 }
+
+type memberDetail struct {
+	userDetail
+	Email string `json:"email"`
+}
+
+type memberList struct {
+	Members []memberDetail `json:"members"`
+}
+
+func newMemberList(users []store.User) memberList {
+	members := make([]memberDetail, 0, len(users))
+	for _, u := range users {
+		members = append(members, memberDetail{userDetail: newUserDetail(u), Email: u.Email})
+	}
+	return memberList{members}
+}
+
+func (s *Server) handleListMembers(w http.ResponseWriter, r *http.Request) {
+	users, err := store.ListMembers(r.Context(), s.pool)
+	if err != nil {
+		s.writeStoreError(w, err)
+		return
+	}
+
+	err = writeJSON(w, http.StatusOK, newMemberList(users))
+	if err != nil {
+		slog.Error("Failed to write member list response", "error", err)
+	}
+}

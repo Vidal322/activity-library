@@ -236,3 +236,48 @@ func TestSetMemberRoleNotFound(t *testing.T) {
 		t.Fatalf("error = %v, want store.ErrNotFound", err)
 	}
 }
+
+func TestListMembersReturnsLiveMembersAndAdminsByName(t *testing.T) {
+	pool, ctx := usersTest(t)
+
+	ze := insertUser(t, pool, ctx, "Zé Lopes", "ze@example.test", "member", nil)
+	ana := insertUser(t, pool, ctx, "ana Marques", "ana@example.test", "admin", nil)
+	bruno := insertUser(t, pool, ctx, "Bruno Costa", "bruno@example.test", "member", nil)
+	insertUser(t, pool, ctx, "Rui Costa", "rui@example.test", "outsider", nil)
+	gone := insertUser(t, pool, ctx, "Carla Dias", "carla@example.test", "member", nil)
+	if _, err := pool.Exec(ctx, `UPDATE users SET active = false WHERE id = $1`, gone); err != nil {
+		t.Fatalf("could not deactivate the account: %v", err)
+	}
+
+	members, err := store.ListMembers(ctx, pool)
+	if err != nil {
+		t.Fatalf("could not list the members: %v", err)
+	}
+
+	want := []string{ana, bruno, ze}
+	if len(members) != len(want) {
+		t.Fatalf("got %d members (%+v), want %d", len(members), members, len(want))
+	}
+	for i, id := range want {
+		if members[i].ID != id {
+			t.Errorf("members[%d] = %s (%s), want %s", i, members[i].ID, members[i].Name, id)
+		}
+	}
+	if members[0].Email != "ana@example.test" || members[0].Role != "admin" {
+		t.Errorf("first member = %+v, want Ana's email and admin role", members[0])
+	}
+}
+
+func TestListMembersIsEmptyNotNil(t *testing.T) {
+	pool, ctx := usersTest(t)
+
+	insertUser(t, pool, ctx, "Rui Costa", "rui@example.test", "outsider", nil)
+
+	members, err := store.ListMembers(ctx, pool)
+	if err != nil {
+		t.Fatalf("could not list the members: %v", err)
+	}
+	if members == nil || len(members) != 0 {
+		t.Errorf("members = %#v, want an empty slice", members)
+	}
+}

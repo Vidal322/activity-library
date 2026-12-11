@@ -64,6 +64,7 @@ func (s *Server) routes() http.Handler {
 					r.Post("/invitations", s.handleCreateInvitation)
 					r.Get("/invitations", s.handleListInvitations)
 					r.Post("/invitations/{id}/revoke", s.handleRevokeInvitation)
+					r.Get("/members", s.handleListMembers)
 					r.Delete("/members/{id}", s.handleRemoveMember)
 					r.Put("/members/{id}/role", s.handleSetMemberRole)
 					r.Get("/joinrequests", s.handleListPendingJoinRequests)
