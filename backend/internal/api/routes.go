@@ -32,6 +32,7 @@ func (s *Server) routes() http.Handler {
 		r.Post("/invitations/accept", s.handleAcceptInvitation)
 		r.Route("/auth", func(r chi.Router) {
 			r.With(s.requireAuth).Get("/me", s.handleMe)
+			r.With(s.requireAuth).Put("/password", s.handleChangePassword)
 			r.Post("/login", s.handleLogin)
 			r.Post("/logout", s.handleLogout)
 		})

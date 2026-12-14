@@ -457,3 +457,55 @@ func TestCreateUserRejectsEmptyFields(t *testing.T) {
 		})
 	}
 }
+
+func TestChangePasswordStoresTheHashAndRevokesSessions(t *testing.T) {
+	pool, ctx := usersTest(t)
+
+	ana := insertUser(t, pool, ctx, "Ana Marques", "ana@example.test", "member", nil)
+	bruno := insertUser(t, pool, ctx, "Bruno Costa", "bruno@example.test", "admin", nil)
+	newSession(t, pool, ctx, ana, "hash-ana-laptop")
+	newSession(t, pool, ctx, ana, "hash-ana-phone")
+	newSession(t, pool, ctx, bruno, "hash-bruno")
+
+	if err := store.ChangePassword(ctx, pool, ana, "new-hash"); err != nil {
+		t.Fatalf("could not change the password: %v", err)
+	}
+
+	stored, err := store.GetUserByID(ctx, pool, ana)
+	if err != nil {
+		t.Fatalf("could not read the account back: %v", err)
+	}
+	if stored.PassHash != "new-hash" {
+		t.Errorf("PassHash = %q, want %q", stored.PassHash, "new-hash")
+	}
+
+	for _, hash := range []string{"hash-ana-laptop", "hash-ana-phone"} {
+		if _, err := store.GetSession(ctx, pool, hash); !errors.Is(err, store.ErrNotFound) {
+			t.Errorf("session %s: error = %v, want store.ErrNotFound", hash, err)
+		}
+	}
+	if _, err := store.GetSession(ctx, pool, "hash-bruno"); err != nil {
+		t.Errorf("an unrelated session was revoked: %v", err)
+	}
+}
+
+func TestChangePasswordRefusesADeletedAccount(t *testing.T) {
+	pool, ctx := usersTest(t)
+
+	ana := insertUser(t, pool, ctx, "Ana Marques", "ana@example.test", "member", nil)
+	if _, err := pool.Exec(ctx, `UPDATE users SET active = false WHERE id = $1`, ana); err != nil {
+		t.Fatalf("could not deactivate the account: %v", err)
+	}
+
+	if err := store.ChangePassword(ctx, pool, ana, "new-hash"); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("error = %v, want store.ErrNotFound", err)
+	}
+
+	stored, err := store.GetUserByID(ctx, pool, ana)
+	if err != nil {
+		t.Fatalf("could not read the account back: %v", err)
+	}
+	if stored.PassHash != "not-a-real-hash" {
+		t.Errorf("PassHash = %q, want it left unchanged", stored.PassHash)
+	}
+}

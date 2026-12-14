@@ -86,3 +86,36 @@ func CreateUser(
 
 	return user, nil
 }
+
+const changePasswordQuery = `
+	UPDATE users
+	SET pass_hash = $2
+	WHERE id = $1
+	  AND active
+`
+
+func ChangePassword(ctx context.Context, pool *pgxpool.Pool, userID string, passHash string) error {
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return classify(err)
+	}
+	defer tx.Rollback(ctx)
+
+	tag, err := tx.Exec(ctx, changePasswordQuery, userID, passHash)
+	if err != nil {
+		return classify(err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+
+	if err := RevokeAllSessionsForUser(ctx, tx, userID); err != nil {
+		return err
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return classify(err)
+	}
+
+	return nil
+}

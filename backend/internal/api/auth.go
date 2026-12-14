@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Vidal322/activity-library/internal/auth"
 	"github.com/Vidal322/activity-library/internal/store"
@@ -151,4 +152,91 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 		slog.Error("could not write handleMe response", "error", err)
 		return
 	}
+}
+
+type changePasswordRequest struct {
+	CurrentPassword string `json:"current_password"`
+	NewPassword     string `json:"new_password"`
+}
+
+func (req changePasswordRequest) validate() string {
+	switch {
+	case req.CurrentPassword == "", req.NewPassword == "":
+		return "current_password and new_password are required"
+
+	case len(req.CurrentPassword) > maxPassword:
+		return fmt.Sprintf("password must not be longer than %d characters", maxPassword)
+
+	case utf8.RuneCountInString(req.NewPassword) < minPassword:
+		return fmt.Sprintf("password must be at least %d characters", minPassword)
+
+	case len(req.NewPassword) > maxPassword:
+		return fmt.Sprintf("password must not be longer than %d characters", maxPassword)
+	}
+
+	return ""
+}
+
+func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
+	userID, ok := userIDFromContext(r.Context())
+	if !ok {
+		s.writeInternalError(w, "no user on an authenticated route", "path", r.URL.Path)
+		return
+	}
+
+	var req changePasswordRequest
+	if err := readJSON(w, r, &req); err != nil {
+		s.writeBadRequest(w, err.Error())
+		return
+	}
+
+	if msg := req.validate(); msg != "" {
+		s.writeUnprocessable(w, msg)
+		return
+	}
+
+	user, err := store.GetUserByID(r.Context(), s.pool, userID)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			s.clearSessionCookie(w)
+			s.writeUnauthorized(w, msgNotAuthenticated)
+			return
+		}
+		s.writeStoreError(w, err)
+		return
+	}
+	if !user.Active {
+		s.clearSessionCookie(w)
+		s.writeUnauthorized(w, msgNotAuthenticated)
+		return
+	}
+
+	matches, err := auth.Verify(req.CurrentPassword, user.PassHash)
+	if err != nil {
+		s.writeInternalError(w, "Stored password hash is unreadable", "user_id", user.ID, "error", err)
+		return
+	}
+	if !matches {
+		s.writeForbidden(w, msgWrongPassword)
+		return
+	}
+
+	hash, err := auth.Hash(req.NewPassword)
+	if err != nil {
+		s.writeInternalError(w, "Could not hash a password", "error", err)
+		return
+	}
+
+	if err := store.ChangePassword(r.Context(), s.pool, user.ID, hash); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			s.clearSessionCookie(w)
+			s.writeUnauthorized(w, msgNotAuthenticated)
+			return
+		}
+		s.writeStoreError(w, err)
+		return
+	}
+
+	s.clearSessionCookie(w)
+	w.WriteHeader(http.StatusNoContent)
 }

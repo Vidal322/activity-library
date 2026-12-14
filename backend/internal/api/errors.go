@@ -16,6 +16,7 @@ const (
 	msgIncompleteDraft    = "this draft is not ready to publish"
 	msgNotAdmin           = "you need admin permissions"
 	msgNotMember          = "you must be a member of the organization"
+	msgWrongPassword      = "current password is incorrect"
 )
 
 var conflictMessages = map[string]string{
