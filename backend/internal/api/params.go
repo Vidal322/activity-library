@@ -174,7 +174,6 @@ func parseCursorParam(values []string, sort store.GameSort) (*store.GameCursor, 
 	return cursor, nil
 }
 
-// parseSortParam reads the list order, reporting whether the client asked for one.
 func parseSortParam(values []string) (store.GameSort, bool, error) {
 	raw, present, err := singleValue(values)
 	if err != nil {
