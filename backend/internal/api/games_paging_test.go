@@ -291,7 +291,7 @@ func TestHandleGamesListRejectsMalformedPaging(t *testing.T) {
 	seedFilterFixture(t, testContext(t), pool)
 
 	valid := base64.RawURLEncoding.EncodeToString(
-		[]byte("2026-01-01T12:00:00Z|" + testGamePublishedNewer))
+		[]byte("n|2026-01-01T12:00:00Z|" + testGamePublishedNewer))
 
 	for name, query := range map[string]string{
 		"zero limit":            "limit=0",
@@ -301,12 +301,20 @@ func TestHandleGamesListRejectsMalformedPaging(t *testing.T) {
 		"empty limit":           "limit=",
 		"repeated limit":        "limit=1&limit=2",
 		"cursor not base64":     "cursor=not!base64",
-		"cursor without the id": base64Query("2026-01-01T12:00:00Z"),
+		"cursor without the id": base64Query("n|2026-01-01T12:00:00Z"),
 		"cursor with a bad time": base64Query(
-			"the first of january|" + testGamePublishedNewer),
-		"cursor with a bad id": base64Query("2026-01-01T12:00:00Z|nonsense"),
-		"empty cursor":         "cursor=",
-		"repeated cursor":      "cursor=" + valid + "&cursor=" + valid,
+			"n|the first of january|" + testGamePublishedNewer),
+		"cursor with a bad id": base64Query("n|2026-01-01T12:00:00Z|nonsense"),
+		"cursor of an unknown kind": base64Query(
+			"x|2026-01-01T12:00:00Z|" + testGamePublishedNewer),
+		"cursor in the old format": base64Query(
+			"2026-01-01T12:00:00Z|" + testGamePublishedNewer),
+		"duration cursor with a bad number": base64Query(
+			"d|ten|"+testGamePublishedNewer) + "&sort=duration",
+		"title cursor with no title": base64Query(
+			"t||"+testGamePublishedNewer) + "&sort=title",
+		"empty cursor":    "cursor=",
+		"repeated cursor": "cursor=" + valid + "&cursor=" + valid,
 	} {
 		t.Run(name, func(t *testing.T) {
 			status, _, raw := getGamesRaw(t, srv.URL, query)

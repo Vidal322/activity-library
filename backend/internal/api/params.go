@@ -77,13 +77,33 @@ func parseIntParam(values []string) (*int32, error) {
 // response carried, and never assembles one.
 const cursorSeparator = "|"
 
+var cursorKinds = map[store.GameSort]string{
+	store.SortNewest:   "n",
+	store.SortTitle:    "t",
+	store.SortDuration: "d",
+}
+
 func encodeCursor(c store.GameCursor) string {
-	raw := c.CreatedAt.UTC().Format(time.RFC3339Nano) + cursorSeparator + c.ID
+	var key string
+	switch c.Sort {
+	case store.SortTitle:
+		key = c.Title
+	case store.SortDuration:
+		if c.DurationMin != nil {
+			key = strconv.FormatInt(int64(*c.DurationMin), 10)
+		}
+	default:
+		key = c.CreatedAt.UTC().Format(time.RFC3339Nano)
+	}
+
+	raw := cursorKinds[c.Sort] + cursorSeparator + key + cursorSeparator + c.ID
 	return base64.RawURLEncoding.EncodeToString([]byte(raw))
 }
 
 // parseCursorParam reads the page marker, nil being the first page.
-func parseCursorParam(values []string) (*store.GameCursor, error) {
+func parseCursorParam(values []string, sort store.GameSort) (*store.GameCursor, error) {
+	errForeign := errors.New("is not a cursor this endpoint issued")
+
 	raw, present, err := singleValue(values)
 	if err != nil {
 		return nil, err
@@ -94,25 +114,81 @@ func parseCursorParam(values []string) (*store.GameCursor, error) {
 
 	decoded, err := base64.RawURLEncoding.DecodeString(raw)
 	if err != nil {
-		return nil, errors.New("is not a cursor this endpoint issued")
+		return nil, errForeign
 	}
 
-	createdAt, id, found := strings.Cut(string(decoded), cursorSeparator)
+	kind, rest, found := strings.Cut(string(decoded), cursorSeparator)
 	if !found {
-		return nil, errors.New("is not a cursor this endpoint issued")
+		return nil, errForeign
 	}
 
-	at, err := time.Parse(time.RFC3339Nano, createdAt)
-	if err != nil {
-		return nil, errors.New("is not a cursor this endpoint issued")
+	cut := strings.LastIndex(rest, cursorSeparator)
+	if cut < 0 {
+		return nil, errForeign
+	}
+	key, id := rest[:cut], rest[cut+1:]
+
+	var issued store.GameSort
+	for candidate, letter := range cursorKinds {
+		if letter == kind {
+			issued = candidate
+		}
+	}
+	if issued == "" {
+		return nil, errForeign
+	}
+
+	if issued != sort {
+		return nil, fmt.Errorf("was issued for sort %s, not %s", issued, sort)
 	}
 
 	var parsed pgtype.UUID
 	if err := parsed.Scan(id); err != nil {
-		return nil, errors.New("is not a cursor this endpoint issued")
+		return nil, errForeign
 	}
 
-	return &store.GameCursor{CreatedAt: at, ID: id}, nil
+	cursor := &store.GameCursor{Sort: sort, ID: id}
+	switch sort {
+	case store.SortNewest:
+		at, err := time.Parse(time.RFC3339Nano, key)
+		if err != nil {
+			return nil, errForeign
+		}
+		cursor.CreatedAt = at
+	case store.SortTitle:
+		if key == "" {
+			return nil, errForeign
+		}
+		cursor.Title = key
+	case store.SortDuration:
+		if key != "" {
+			n, err := strconv.ParseInt(key, 10, 32)
+			if err != nil || n <= 0 {
+				return nil, errForeign
+			}
+			d := int32(n)
+			cursor.DurationMin = &d
+		}
+	}
+
+	return cursor, nil
+}
+
+func parseSortParam(values []string) (store.GameSort, bool, error) {
+	raw, present, err := singleValue(values)
+	if err != nil {
+		return "", false, err
+	}
+	if !present {
+		return store.SortNewest, false, nil
+	}
+
+	switch raw {
+	case "newest", "title", "duration":
+		return store.GameSort(raw), true, nil
+	}
+
+	return "", false, fmt.Errorf("%q is not one of newest, title, duration", raw)
 }
 
 // parseLimitParam reads the page size, zero standing for the default the store
