@@ -136,6 +136,23 @@ export interface Material {
   description: string
 }
 
+export interface GameDraftInput {
+  title: string
+  description: string
+  min_participants: number | null
+  max_participants: number | null
+  duration_min: number | null
+  duration_max: number | null
+  no_materials: boolean
+}
+
+export interface MaterialInput {
+  id: string
+  quantity_base: number
+  quantity_per_participant: number
+  optional: boolean
+}
+
 export interface ParsedMaterial {
   name: string
   quantity_base: number
@@ -206,4 +223,29 @@ export const api = {
   duplicateGame: (id: string) => request<GameDetail>(`/games/${id}/duplicate`, { method: 'POST' }),
   parseGame: (text: string) =>
     request<ParsedGame>('/games/parse', { method: 'POST', body: JSON.stringify({ text }) }),
+  materials: () => request<{ materials: Material[] }>('/materials'),
+  createDraft: (input: GameDraftInput) =>
+    request<GameDetail>('/games', { method: 'POST', body: JSON.stringify(input) }),
+  editGame: (id: string, input: GameDraftInput) =>
+    request<GameDetail>(`/games/${id}`, { method: 'PATCH', body: JSON.stringify(input) }),
+  setCategories: (id: string, categories: string[]) =>
+    request<GameDetail>(`/games/${id}/categories`, {
+      method: 'PUT',
+      body: JSON.stringify({ categories }),
+    }),
+  setLocations: (id: string, locations: string[]) =>
+    request<GameDetail>(`/games/${id}/locations`, {
+      method: 'PUT',
+      body: JSON.stringify({ locations }),
+    }),
+  setMaterials: (id: string, materials: MaterialInput[]) =>
+    request<GameDetail>(`/games/${id}/materials`, {
+      method: 'PUT',
+      body: JSON.stringify({ materials }),
+    }),
+  setBlocks: (id: string, blocks: { type: BlockType; content: string }[]) =>
+    request<GameDetail>(`/games/${id}/blocks`, {
+      method: 'PUT',
+      body: JSON.stringify({ blocks }),
+    }),
 }
