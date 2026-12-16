@@ -28,6 +28,7 @@ var envKeys = []string{
 	// otherwise be read straight into SessionConfig if the envPrefix tag were
 	// ever dropped, and the test guarding that would pass for the wrong reason.
 	"DSN", "TTL", "COOKIE_SECURE",
+	"BOOTSTRAP_ADMIN_NAME", "BOOTSTRAP_ADMIN_EMAIL", "BOOTSTRAP_ADMIN_PASSWORD",
 }
 
 // setEnv installs exactly the given variables and removes the rest.
@@ -312,5 +313,78 @@ func TestMailConfigLogValueDoesNotLeakPassword(t *testing.T) {
 		if !strings.Contains(output, want) {
 			t.Errorf("log output = %s, want it to contain %s", output, want)
 		}
+	}
+}
+
+var bootstrapVars = map[string]string{
+	"BOOTSTRAP_ADMIN_NAME":     "Ana Marques",
+	"BOOTSTRAP_ADMIN_EMAIL":    "ana@example.test",
+	"BOOTSTRAP_ADMIN_PASSWORD": "correct horse battery",
+}
+
+func TestLoadBootstrapAdminReadsTheVariables(t *testing.T) {
+	setEnv(t, bootstrapVars)
+
+	a, err := LoadBootstrapAdmin()
+	if err != nil {
+		t.Fatalf("LoadBootstrapAdmin() returned an unexpected error: %v", err)
+	}
+	if a.Name != "Ana Marques" || a.Email != "ana@example.test" || a.Password != "correct horse battery" {
+		t.Errorf("LoadBootstrapAdmin() = %+v", a)
+	}
+}
+
+func TestLoadBootstrapAdminRequiresEveryVariable(t *testing.T) {
+	for missing := range bootstrapVars {
+		t.Run(missing, func(t *testing.T) {
+			vars := map[string]string{}
+			for k, v := range bootstrapVars {
+				if k != missing {
+					vars[k] = v
+				}
+			}
+			setEnv(t, vars)
+
+			_, err := LoadBootstrapAdmin()
+			if err == nil {
+				t.Fatal("LoadBootstrapAdmin() returned no error")
+			}
+			if !strings.Contains(err.Error(), missing) {
+				t.Errorf("error %q does not name %s", err, missing)
+			}
+		})
+	}
+}
+
+func TestLoadBootstrapAdminRejectsAnEmptyValue(t *testing.T) {
+	vars := map[string]string{}
+	for k, v := range bootstrapVars {
+		vars[k] = v
+	}
+	vars["BOOTSTRAP_ADMIN_NAME"] = ""
+	setEnv(t, vars)
+
+	if _, err := LoadBootstrapAdmin(); err == nil {
+		t.Fatal("LoadBootstrapAdmin() accepted an empty name")
+	}
+}
+
+func TestLoadIgnoresTheBootstrapVariables(t *testing.T) {
+	setEnv(t, map[string]string{"DB_DSN": testDSN})
+
+	if _, err := Load(); err != nil {
+		t.Fatalf("Load() returned an unexpected error: %v", err)
+	}
+}
+
+func TestBootstrapAdminLogValueRedactsThePassword(t *testing.T) {
+	var buf bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&buf, nil))
+
+	logger.Info("bootstrap", "admin", BootstrapAdmin{Name: "Ana", Email: "ana@example.test", Password: "hunter2"})
+
+	out := buf.String()
+	if !strings.Contains(out, "[redacted]") || strings.Contains(out, "hunter2") {
+		t.Errorf("log output %q leaks or omits the redaction", out)
 	}
 }

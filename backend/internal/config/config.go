@@ -113,3 +113,29 @@ func (c DBConfig) LogValue() slog.Value {
 		slog.Int64("min_conns", int64(c.MinConns)),
 	)
 }
+
+type BootstrapAdmin struct {
+	Name     string `env:"BOOTSTRAP_ADMIN_NAME,required,notEmpty"`
+	Email    string `env:"BOOTSTRAP_ADMIN_EMAIL,required,notEmpty"`
+	Password string `env:"BOOTSTRAP_ADMIN_PASSWORD,required,notEmpty"`
+}
+
+func LoadBootstrapAdmin() (BootstrapAdmin, error) {
+	var a BootstrapAdmin
+	err := env.Parse(&a)
+
+	return a, err
+}
+
+func (a BootstrapAdmin) LogValue() slog.Value {
+	password := "[redacted]"
+	if a.Password == "" {
+		password = "unset"
+	}
+
+	return slog.GroupValue(
+		slog.String("name", a.Name),
+		slog.String("email", a.Email),
+		slog.String("password", password),
+	)
+}
