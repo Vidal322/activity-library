@@ -27,6 +27,9 @@ export function Shell({ children }: { children?: React.ReactNode }) {
           CampLib
         </Link>
         <div className="topbar-user">
+          <Link to="/jogos/novo" className="button">
+            Novo jogo
+          </Link>
           <span>{session.data?.name}</span>
           <button type="button" className="button quiet" onClick={logout}>
             Sair

@@ -1,0 +1,86 @@
+.doors {
+  max-width: 44rem;
+  margin: 0 auto;
+}
+
+.doors h1 {
+  font-size: var(--step-3);
+}
+
+.doors-lead {
+  margin-top: var(--space-2);
+  color: var(--ink-soft);
+}
+
+.door {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  margin-top: var(--space-5);
+  padding-top: var(--space-5);
+  border-top: 2px solid var(--ink);
+}
+
+.door h2 {
+  font-size: var(--step-2);
+}
+
+.door form {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  width: 100%;
+}
+
+.door form.door-search {
+  flex-direction: row;
+  align-items: stretch;
+}
+
+.door-search .input {
+  flex: 1;
+  min-width: 0;
+}
+
+.door-text {
+  padding: var(--space-3);
+  resize: vertical;
+  line-height: 1.5;
+}
+
+.door .field {
+  width: 100%;
+}
+
+.door-results {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.door-results li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-3) 0;
+  border-bottom: 1.5px solid var(--rule);
+}
+
+.door-results p {
+  color: var(--ink-soft);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+@media (max-width: 40rem) {
+  .door-results li {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

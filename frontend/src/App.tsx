@@ -4,6 +4,8 @@ import { Shell } from './components/Shell'
 import { LoginPage } from './pages/LoginPage'
 import { LibraryPage } from './pages/LibraryPage'
 import { GamePage } from './pages/GamePage'
+import { NewGamePage } from './pages/NewGamePage'
+import { GameFormPage } from './pages/GameFormPage'
 import { NotAMemberPage } from './pages/NotAMemberPage'
 
 function RequireMember({ children }: { children: React.ReactNode }) {
@@ -34,6 +36,9 @@ export function App() {
         }
       >
         <Route index element={<LibraryPage />} />
+        <Route path="jogos/novo" element={<NewGamePage />} />
+        <Route path="jogos/novo/dados" element={<GameFormPage />} />
+        <Route path="jogos/:id/editar" element={<GameFormPage />} />
         <Route path="jogos/:id" element={<GamePage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
