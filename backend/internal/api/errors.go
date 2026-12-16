@@ -92,15 +92,16 @@ var inUseMessages = map[string]string{
 	"game_materials_game_fkey":         "this game still lists materials; remove them before marking it as needing no materials",
 }
 
-func (s *Server) writeStoreError(w http.ResponseWriter, err error) {
+func (s *Server) writeStoreError(w http.ResponseWriter, r *http.Request, err error) {
 	status, msg := storeErrorResponse(err)
+	logger := loggerFrom(r.Context())
 
 	if status == http.StatusInternalServerError {
-		slog.Error("Unhandled store error", "error", err)
+		logger.Error("Unhandled store error", "error", err)
 	}
 
 	if writeErr := writeErrorJSON(w, status, msg); writeErr != nil {
-		slog.Error("Failed to write error response", "error", writeErr)
+		logger.Error("Failed to write error response", "error", writeErr)
 	}
 }
 
@@ -179,11 +180,12 @@ func (s *Server) writeUnauthorized(w http.ResponseWriter, msg string) {
 	}
 }
 
-func (s *Server) writeInternalError(w http.ResponseWriter, msg string, args ...any) {
-	slog.Error(msg, args...)
+func (s *Server) writeInternalError(w http.ResponseWriter, r *http.Request, msg string, args ...any) {
+	logger := loggerFrom(r.Context())
+	logger.Error(msg, args...)
 
 	if err := writeErrorJSON(w, http.StatusInternalServerError, msgInternalError); err != nil {
-		slog.Error("Failed to write internal error response", "error", err)
+		logger.Error("Failed to write internal error response", "error", err)
 	}
 }
 

@@ -238,7 +238,7 @@ func (s *Server) handleGamesList(w http.ResponseWriter, r *http.Request) {
 
 		found, err := store.SearchGames(r.Context(), s.pool, *q, filter, limit, offset, userID)
 		if err != nil {
-			s.writeStoreError(w, err)
+			s.writeStoreError(w, r, err)
 			return
 		}
 
@@ -257,7 +257,7 @@ func (s *Server) handleGamesList(w http.ResponseWriter, r *http.Request) {
 		page, err := store.ListGames(r.Context(), s.pool, filter,
 			store.GamePage{Limit: limit, Cursor: cursor}, userID)
 		if err != nil {
-			s.writeStoreError(w, err)
+			s.writeStoreError(w, r, err)
 			return
 		}
 
@@ -294,7 +294,7 @@ func (s *Server) handleGetGame(w http.ResponseWriter, r *http.Request) {
 
 	game, err := store.GetGameByID(r.Context(), s.pool, gameID, userID)
 	if err != nil {
-		s.writeStoreError(w, err)
+		s.writeStoreError(w, r, err)
 		return
 	}
 
@@ -364,7 +364,7 @@ func (s *Server) handleCreateDraft(w http.ResponseWriter, r *http.Request) {
 
 	game, err := store.CreateDraft(r.Context(), s.pool, req.draft(), userID)
 	if err != nil {
-		s.writeStoreError(w, err)
+		s.writeStoreError(w, r, err)
 		return
 	}
 
@@ -406,7 +406,7 @@ func (s *Server) handleCreateVariant(w http.ResponseWriter, r *http.Request) {
 
 	game, err := store.CreateVariant(r.Context(), s.pool, originalID, req.draft(), userID)
 	if err != nil {
-		s.writeStoreError(w, err)
+		s.writeStoreError(w, r, err)
 		return
 	}
 
@@ -494,7 +494,7 @@ func (s *Server) handleEditGame(w http.ResponseWriter, r *http.Request) {
 
 	err := store.AuthorizeGameWrite(r.Context(), s.pool, gameID, userID)
 	if err != nil {
-		s.writeStoreError(w, err)
+		s.writeStoreError(w, r, err)
 		return
 	}
 
@@ -513,7 +513,7 @@ func (s *Server) handleEditGame(w http.ResponseWriter, r *http.Request) {
 
 	game, err := store.EditGame(r.Context(), s.pool, gameID, req.edit(), userID)
 	if err != nil {
-		s.writeStoreError(w, err)
+		s.writeStoreError(w, r, err)
 		return
 	}
 
@@ -597,7 +597,7 @@ func (s *Server) handleEditGameBlocks(w http.ResponseWriter, r *http.Request) {
 
 	err := store.AuthorizeGameWrite(r.Context(), s.pool, gameID, userID)
 	if err != nil {
-		s.writeStoreError(w, err)
+		s.writeStoreError(w, r, err)
 		return
 	}
 
@@ -614,7 +614,7 @@ func (s *Server) handleEditGameBlocks(w http.ResponseWriter, r *http.Request) {
 
 	game, err := store.EditGameBlocks(r.Context(), s.pool, gameID, req.blocks(), userID)
 	if err != nil {
-		s.writeStoreError(w, err)
+		s.writeStoreError(w, r, err)
 		return
 	}
 
@@ -676,7 +676,7 @@ func (s *Server) handleEditGameCategories(w http.ResponseWriter, r *http.Request
 
 	err := store.AuthorizeGameWrite(r.Context(), s.pool, gameID, userID)
 	if err != nil {
-		s.writeStoreError(w, err)
+		s.writeStoreError(w, r, err)
 		return
 	}
 
@@ -694,7 +694,7 @@ func (s *Server) handleEditGameCategories(w http.ResponseWriter, r *http.Request
 	game, err := store.EditGameCategories(
 		r.Context(), s.pool, gameID, req.categoryIDs(), userID)
 	if err != nil {
-		s.writeStoreError(w, err)
+		s.writeStoreError(w, r, err)
 		return
 	}
 
@@ -738,7 +738,7 @@ func (s *Server) handleEditGameLocations(w http.ResponseWriter, r *http.Request)
 
 	err := store.AuthorizeGameWrite(r.Context(), s.pool, gameID, userID)
 	if err != nil {
-		s.writeStoreError(w, err)
+		s.writeStoreError(w, r, err)
 		return
 	}
 
@@ -756,7 +756,7 @@ func (s *Server) handleEditGameLocations(w http.ResponseWriter, r *http.Request)
 	game, err := store.EditGameLocations(
 		r.Context(), s.pool, gameID, req.locationIDs(), userID)
 	if err != nil {
-		s.writeStoreError(w, err)
+		s.writeStoreError(w, r, err)
 		return
 	}
 
@@ -842,7 +842,7 @@ func (s *Server) handleEditGameMaterials(w http.ResponseWriter, r *http.Request)
 
 	err := store.AuthorizeGameWrite(r.Context(), s.pool, gameID, userID)
 	if err != nil {
-		s.writeStoreError(w, err)
+		s.writeStoreError(w, r, err)
 		return
 	}
 
@@ -860,7 +860,7 @@ func (s *Server) handleEditGameMaterials(w http.ResponseWriter, r *http.Request)
 	game, err := store.EditGameMaterials(
 		r.Context(), s.pool, gameID, req.materials(), userID)
 	if err != nil {
-		s.writeStoreError(w, err)
+		s.writeStoreError(w, r, err)
 		return
 	}
 
@@ -897,13 +897,13 @@ func (s *Server) handlePublishGame(w http.ResponseWriter, r *http.Request) {
 
 	err := store.AuthorizeGameWrite(ctx, s.pool, gameID, userID)
 	if err != nil {
-		s.writeStoreError(w, err)
+		s.writeStoreError(w, r, err)
 		return
 	}
 
 	draft, err := store.GetGameByID(ctx, s.pool, gameID, userID)
 	if err != nil {
-		s.writeStoreError(w, err)
+		s.writeStoreError(w, r, err)
 		return
 	}
 
@@ -914,7 +914,7 @@ func (s *Server) handlePublishGame(w http.ResponseWriter, r *http.Request) {
 
 	game, err := store.PublishGame(ctx, s.pool, gameID, userID)
 	if err != nil {
-		s.writeStoreError(w, err)
+		s.writeStoreError(w, r, err)
 		return
 	}
 
@@ -937,13 +937,13 @@ func (s *Server) handleUnpublishGame(w http.ResponseWriter, r *http.Request) {
 
 	err := store.AuthorizeGameWrite(ctx, s.pool, gameID, userID)
 	if err != nil {
-		s.writeStoreError(w, err)
+		s.writeStoreError(w, r, err)
 		return
 	}
 
 	game, err := store.UnpublishGame(ctx, s.pool, gameID, userID)
 	if err != nil {
-		s.writeStoreError(w, err)
+		s.writeStoreError(w, r, err)
 		return
 	}
 

@@ -54,7 +54,7 @@ func newCategoriesResponse(families []store.CategoryFamily) categoriesResponse {
 func (s *Server) handleCategoriesList(w http.ResponseWriter, r *http.Request) {
 	families, err := store.ListCategories(r.Context(), s.pool)
 	if err != nil {
-		s.writeStoreError(w, err)
+		s.writeStoreError(w, r, err)
 		return
 	}
 
@@ -85,7 +85,7 @@ func newLocationsResponse(locations []store.Location) locationsResponse {
 func (s *Server) handleLocationsList(w http.ResponseWriter, r *http.Request) {
 	locations, err := store.ListLocations(r.Context(), s.pool)
 	if err != nil {
-		s.writeStoreError(w, err)
+		s.writeStoreError(w, r, err)
 		return
 	}
 
@@ -115,7 +115,7 @@ func newMaterialsResponse(materials []store.Material) materialsResponse {
 func (s *Server) handleMaterialsList(w http.ResponseWriter, r *http.Request) {
 	materials, err := store.ListMaterials(r.Context(), s.pool)
 	if err != nil {
-		s.writeStoreError(w, err)
+		s.writeStoreError(w, r, err)
 		return
 	}
 

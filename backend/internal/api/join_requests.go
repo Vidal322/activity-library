@@ -56,7 +56,7 @@ func newJoinRequestDetail(joinReq store.JoinRequest) joinRequestDetail {
 func (s *Server) handleCreateJoinRequest(w http.ResponseWriter, r *http.Request) {
 	requesterID, ok := userIDFromContext(r.Context())
 	if !ok {
-		s.writeInternalError(w, "no user on an authenticated route", "path", r.URL.Path)
+		s.writeInternalError(w, r, "no user on an authenticated route", "path", r.URL.Path)
 		return
 	}
 
@@ -77,7 +77,7 @@ func (s *Server) handleCreateJoinRequest(w http.ResponseWriter, r *http.Request)
 
 	joinReq, err := store.CreateJoinRequest(r.Context(), s.pool, requesterID, req.Message)
 	if err != nil {
-		s.writeStoreError(w, err)
+		s.writeStoreError(w, r, err)
 		return
 	}
 
@@ -114,7 +114,7 @@ func newPendingJoinRequestsResponse(reqs []store.PendingJoinRequest) pendingJoin
 func (s *Server) handleListPendingJoinRequests(w http.ResponseWriter, r *http.Request) {
 	joinReqs, err := store.ListPendingJoinRequests(r.Context(), s.pool)
 	if err != nil {
-		s.writeStoreError(w, err)
+		s.writeStoreError(w, r, err)
 		return
 	}
 
@@ -135,7 +135,7 @@ func (s *Server) handleDecideJoinRequest(decide decideJoinRequestFunc) http.Hand
 	return func(w http.ResponseWriter, r *http.Request) {
 		decidedBy, ok := userIDFromContext(r.Context())
 		if !ok {
-			s.writeInternalError(w, "no user on an authenticated route", "path", r.URL.Path)
+			s.writeInternalError(w, r, "no user on an authenticated route", "path", r.URL.Path)
 			return
 		}
 
@@ -148,7 +148,7 @@ func (s *Server) handleDecideJoinRequest(decide decideJoinRequestFunc) http.Hand
 
 		joinReq, err := decide(r.Context(), s.pool, joinRequestID, decidedBy)
 		if err != nil {
-			s.writeStoreError(w, err)
+			s.writeStoreError(w, r, err)
 			return
 		}
 

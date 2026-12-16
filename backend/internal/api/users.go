@@ -49,7 +49,7 @@ func (s *Server) handleGetUser(w http.ResponseWriter, r *http.Request) {
 
 	user, err := store.GetUserByID(r.Context(), s.pool, userID)
 	if err != nil {
-		s.writeStoreError(w, err)
+		s.writeStoreError(w, r, err)
 		return
 	}
 
@@ -127,7 +127,7 @@ func (s *Server) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 
 	user, err := store.CreateUser(r.Context(), s.pool, req.Name, req.Email, hash, req.Img)
 	if err != nil {
-		s.writeStoreError(w, err)
+		s.writeStoreError(w, r, err)
 		return
 	}
 

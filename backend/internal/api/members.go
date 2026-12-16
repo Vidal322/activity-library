@@ -21,7 +21,7 @@ func (s *Server) handleRemoveMember(w http.ResponseWriter, r *http.Request) {
 
 	user, err := store.RemoveMember(r.Context(), s.pool, memberID)
 	if err != nil {
-		s.writeStoreError(w, err)
+		s.writeStoreError(w, r, err)
 		return
 	}
 
@@ -52,7 +52,7 @@ func (s *Server) handleSetMemberRole(w http.ResponseWriter, r *http.Request) {
 
 	user, err := store.SetMemberRole(r.Context(), s.pool, memberID, req.Role)
 	if err != nil {
-		s.writeStoreError(w, err)
+		s.writeStoreError(w, r, err)
 		return
 	}
 
@@ -82,7 +82,7 @@ func newMemberList(users []store.User) memberList {
 func (s *Server) handleListMembers(w http.ResponseWriter, r *http.Request) {
 	users, err := store.ListMembers(r.Context(), s.pool)
 	if err != nil {
-		s.writeStoreError(w, err)
+		s.writeStoreError(w, r, err)
 		return
 	}
 

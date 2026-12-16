@@ -83,7 +83,7 @@ func (req createInvitationRequest) validate() string {
 func (s *Server) handleCreateInvitation(w http.ResponseWriter, r *http.Request) {
 	invitedBy, ok := userIDFromContext(r.Context())
 	if !ok {
-		s.writeInternalError(w, "no user on an authenticated route", "path", r.URL.Path)
+		s.writeInternalError(w, r, "no user on an authenticated route", "path", r.URL.Path)
 		return
 	}
 
@@ -104,7 +104,7 @@ func (s *Server) handleCreateInvitation(w http.ResponseWriter, r *http.Request) 
 
 	token, err := auth.NewToken()
 	if err != nil {
-		s.writeInternalError(w, "Could not generate an invitation token", "error", err)
+		s.writeInternalError(w, r, "Could not generate an invitation token", "error", err)
 		return
 	}
 
@@ -117,7 +117,7 @@ func (s *Server) handleCreateInvitation(w http.ResponseWriter, r *http.Request) 
 		time.Now().Add(s.config.Invitation.TTL),
 	)
 	if err != nil {
-		s.writeStoreError(w, err)
+		s.writeStoreError(w, r, err)
 		return
 	}
 
@@ -185,7 +185,7 @@ func (s *Server) handleLookupInvitation(w http.ResponseWriter, r *http.Request) 
 		auth.HashToken(req.Token),
 	)
 	if err != nil {
-		s.writeStoreError(w, err)
+		s.writeStoreError(w, r, err)
 		return
 	}
 
@@ -241,7 +241,7 @@ func (s *Server) handleAcceptInvitation(w http.ResponseWriter, r *http.Request) 
 
 	hash, err := auth.Hash(req.Password)
 	if err != nil {
-		s.writeInternalError(w, "Could not hash a password", "error", err)
+		s.writeInternalError(w, r, "Could not hash a password", "error", err)
 		return
 	}
 
@@ -254,7 +254,7 @@ func (s *Server) handleAcceptInvitation(w http.ResponseWriter, r *http.Request) 
 		req.Img,
 	)
 	if err != nil {
-		s.writeStoreError(w, err)
+		s.writeStoreError(w, r, err)
 		return
 	}
 
@@ -276,13 +276,13 @@ func (s *Server) handleRevokeInvitation(w http.ResponseWriter, r *http.Request) 
 
 	userID, ok := userIDFromContext(r.Context())
 	if !ok {
-		s.writeInternalError(w, "no user on an authenticated route", "path", r.URL.Path)
+		s.writeInternalError(w, r, "no user on an authenticated route", "path", r.URL.Path)
 		return
 	}
 
 	inv, err := store.RevokeInvitation(r.Context(), s.pool, invitationID, userID)
 	if err != nil {
-		s.writeStoreError(w, err)
+		s.writeStoreError(w, r, err)
 		return
 	}
 
@@ -303,7 +303,7 @@ func newInvitationsList(invitations []store.Invitation) invitationList {
 func (s *Server) handleListInvitations(w http.ResponseWriter, r *http.Request) {
 	invitations, err := store.ListOpenInvitations(r.Context(), s.pool)
 	if err != nil {
-		s.writeStoreError(w, err)
+		s.writeStoreError(w, r, err)
 		return
 	}
 	result := newInvitationsList(invitations)
