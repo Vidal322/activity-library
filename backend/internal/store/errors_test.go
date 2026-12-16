@@ -84,6 +84,12 @@ func TestClassify(t *testing.T) {
 			wantConstraint: "users_email_key",
 		},
 		{
+			name:           "restrict violation is a conflict",
+			in:             &pgconn.PgError{Code: "23001", ConstraintName: "users_last_admin"},
+			wantSentinel:   ErrConflict,
+			wantConstraint: "users_last_admin",
+		},
+		{
 			name:           "foreign key violation is invalid input",
 			in:             &pgconn.PgError{Code: "23503", ConstraintName: "game_categories_category_id_fkey"},
 			wantSentinel:   ErrInvalid,

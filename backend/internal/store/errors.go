@@ -52,7 +52,7 @@ func classify(err error) error {
 	}
 
 	switch pgErr.Code {
-	case pgerrcode.UniqueViolation:
+	case pgerrcode.UniqueViolation, pgerrcode.RestrictViolation:
 		return constraintErr(pgErr.ConstraintName, ErrConflict)
 	case pgerrcode.ForeignKeyViolation, pgerrcode.CheckViolation,
 		pgerrcode.NotNullViolation, pgerrcode.ExclusionViolation:
