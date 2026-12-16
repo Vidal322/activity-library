@@ -138,13 +138,13 @@ func parseCursorParam(values []string, sort store.GameSort) (*store.GameCursor, 
 		return nil, errForeign
 	}
 
+	if issued != sort {
+		return nil, fmt.Errorf("was issued for sort %s, not %s", issued, sort)
+	}
+
 	var parsed pgtype.UUID
 	if err := parsed.Scan(id); err != nil {
 		return nil, errForeign
-	}
-
-	if issued != sort {
-		return nil, fmt.Errorf("was issued for sort %s, not %s", issued, sort)
 	}
 
 	cursor := &store.GameCursor{Sort: sort, ID: id}
