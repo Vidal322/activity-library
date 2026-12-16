@@ -26,7 +26,7 @@ interface FormValues {
   noMaterials: boolean
 }
 
-type Errors = Partial<Record<'title' | 'duration' | 'group' | 'materials', string>>
+type Errors = Partial<Record<'title' | 'duration' | 'group', string>>
 
 const emptyValues: FormValues = {
   title: '',
@@ -140,9 +140,9 @@ function GameForm({
       else if ([...values.title.trim()].length > 200)
         next.title = 'O nome pode ter até 200 caracteres.'
       if (duration.error) next.duration = duration.error
+      else if (duration.min === null) next.duration = 'Indica quantos minutos dura o jogo.'
       if (group.error) next.group = group.error
-      if (!values.noMaterials && rows.length > 0 && materials.isPending)
-        next.materials = 'A lista de materiais ainda está a carregar.'
+      else if (group.min === null) next.group = 'Indica para quantas crianças serve.'
       setErrors(next)
       setFormError('')
       if (Object.keys(next).length > 0) throw new ValidationStop()
@@ -212,8 +212,8 @@ function GameForm({
   }
 
   return (
-    <form className="spine" onSubmit={submit} noValidate>
-      <div className="spine-head">
+    <form className="step-one" onSubmit={submit} noValidate>
+      <div className="step-head">
         <h1>{existingId ? 'Dados do jogo' : 'Novo jogo'}</h1>
         <p>Passo 1 de 2: o essencial. As regras vêm a seguir.</p>
       </div>
@@ -239,7 +239,7 @@ function GameForm({
         <label htmlFor="f-description">Descrição curta</label>
         <textarea
           id="f-description"
-          className="input spine-textarea"
+          className="input step-textarea"
           rows={3}
           value={values.description}
           onChange={(e) => set('description', e.target.value)}
@@ -247,10 +247,10 @@ function GameForm({
         <p className="hint">Uma ou duas frases, é o que aparece no cartão do jogo.</p>
       </div>
 
-      <div className="spine-pair">
+      <div className="step-pair">
         <fieldset className="field">
           <legend>Quanto tempo dura</legend>
-          <div className="spine-range">
+          <div className="step-range">
             <input
               aria-label="Duração mínima em minutos"
               className="input"
@@ -273,7 +273,7 @@ function GameForm({
 
         <fieldset className="field">
           <legend>Quantas crianças</legend>
-          <div className="spine-range">
+          <div className="step-range">
             <input
               aria-label="Mínimo de crianças"
               className="input"
@@ -296,9 +296,9 @@ function GameForm({
       </div>
 
       {locations.data && locations.data.locations.length > 0 && (
-        <fieldset className="spine-group">
+        <fieldset className="step-group">
           <legend>Onde se joga</legend>
-          <div className="spine-chips">
+          <div className="step-chips">
             {locations.data.locations.map((l) => (
               <button
                 key={l.id}
@@ -315,9 +315,9 @@ function GameForm({
       )}
 
       {categories.data?.families.map((family) => (
-        <fieldset key={family.id} className="spine-group">
+        <fieldset key={family.id} className="step-group">
           <legend>{family.name}</legend>
-          <div className="spine-chips">
+          <div className="step-chips">
             {family.categories.map((c) => (
               <button
                 key={c.id}
@@ -337,7 +337,7 @@ function GameForm({
         <label htmlFor="f-materials">Material</label>
         <textarea
           id="f-materials"
-          className="input spine-textarea"
+          className="input step-textarea"
           rows={2}
           disabled={values.noMaterials}
           value={values.materialsText}
@@ -347,7 +347,6 @@ function GameForm({
           Escreve à vontade, separado por vírgulas: 4 cordas, giz, uma venda por criança, apito
           (opcional).
         </p>
-        {errors.materials && <p className="error-text">{errors.materials}</p>}
         {!values.noMaterials && rows.length > 0 && (
           <ul className="material-rows" aria-label="Material reconhecido">
             {rows.map((row, i) => (
@@ -388,8 +387,12 @@ function GameForm({
         </p>
       )}
 
-      <div className="spine-actions">
-        <button type="submit" className="button primary" disabled={save.isPending}>
+      <div className="step-actions">
+        <button
+          type="submit"
+          className="button primary"
+          disabled={save.isPending || materials.isPending}
+        >
           {save.isPending ? 'A guardar…' : 'Guardar rascunho'}
         </button>
         <Link to={existingId ? `/jogos/${existingId}` : '/jogos/novo'} className="button quiet">
