@@ -28,6 +28,28 @@ CREATE TRIGGER users_set_updated_at
     BEFORE UPDATE ON users
     FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
+-- +goose StatementBegin
+CREATE FUNCTION users_keep_last_admin() RETURNS trigger AS $$
+BEGIN
+    IF OLD.role <> 'admin' OR NOT OLD.active THEN
+        RETURN NULL;
+    END IF;
+    PERFORM pg_advisory_xact_lock(hashtext('users_last_admin'));
+    IF NOT EXISTS (SELECT 1 FROM users WHERE role = 'admin' AND active) THEN
+        RAISE EXCEPTION 'the organization must keep at least one admin'
+            USING ERRCODE = 'restrict_violation',
+                  CONSTRAINT = 'users_last_admin';
+    END IF;
+    RETURN NULL;
+END;
+$$ LANGUAGE plpgsql;
+-- +goose StatementEnd
+
+CREATE CONSTRAINT TRIGGER users_last_admin
+    AFTER UPDATE OF role, active OR DELETE ON users
+    DEFERRABLE INITIALLY DEFERRED
+    FOR EACH ROW EXECUTE FUNCTION users_keep_last_admin();
+
 CREATE TABLE sessions (
     token_hash text        PRIMARY KEY CHECK (token_hash <> ''),
     user_id    uuid        NOT NULL REFERENCES users ON DELETE CASCADE,
@@ -433,4 +455,5 @@ DROP TABLE sessions;
 DROP TABLE invitations;
 DROP TABLE join_requests;
 DROP TABLE users;
+DROP FUNCTION users_keep_last_admin;
 DROP FUNCTION set_updated_at;

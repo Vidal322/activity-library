@@ -505,6 +505,13 @@ func TestHandleRevokeInvitationIsForAdmins(t *testing.T) {
 	created := invite(t, baseURL, "new@example.test")
 
 	if _, err := pool.Exec(testContext(t),
+		`INSERT INTO users (name, email, pass_hash, role)
+		 VALUES ('Other Admin', 'other-admin@example.test', 'not-a-real-hash', 'admin')`,
+	); err != nil {
+		t.Fatalf("could not seed a second admin: %v", err)
+	}
+
+	if _, err := pool.Exec(testContext(t),
 		`UPDATE users SET role = 'member' WHERE id = $1`, testSessionUserID,
 	); err != nil {
 		t.Fatalf("could not demote the session account: %v", err)
