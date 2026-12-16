@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/url"
 	"time"
 
 	"github.com/caarlos0/env/v11"
@@ -16,6 +17,22 @@ type Config struct {
 	Session    SessionConfig    `                                                      envPrefix:"SESSION_"`
 	Invitation InvitationConfig `                                                      envPrefix:"INVITATION_"`
 	Mail       MailConfig       `                                                      envPrefix:"MAIL_"`
+	CORS       CORSConfig       `                                                      envPrefix:"CORS_"`
+}
+
+type CORSConfig struct {
+	AllowedOrigins []string `env:"ALLOWED_ORIGINS" envDefault:"http://localhost:5173"`
+}
+
+func (c CORSConfig) validate() error {
+	var invalid []error
+	for _, origin := range c.AllowedOrigins {
+		u, err := url.Parse(origin)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.Scheme+"://"+u.Host != origin {
+			invalid = append(invalid, fmt.Errorf("CORS_ALLOWED_ORIGINS entry %q must be a scheme and host such as http://localhost:5173", origin))
+		}
+	}
+	return errors.Join(invalid...)
 }
 
 type DBConfig struct {
@@ -98,7 +115,7 @@ func Load() (Config, error) {
 		return cfg, err
 	}
 
-	return cfg, cfg.Mail.validate()
+	return cfg, errors.Join(cfg.Mail.validate(), cfg.CORS.validate())
 }
 
 func (c DBConfig) LogValue() slog.Value {
