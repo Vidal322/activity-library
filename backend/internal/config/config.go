@@ -18,6 +18,33 @@ type Config struct {
 	Invitation InvitationConfig `                                                      envPrefix:"INVITATION_"`
 	Mail       MailConfig       `                                                      envPrefix:"MAIL_"`
 	CORS       CORSConfig       `                                                      envPrefix:"CORS_"`
+
+	TrustProxyHeaders bool            `env:"TRUST_PROXY_HEADERS" envDefault:"false"`
+	LoginRate         LoginRateConfig `                                                      envPrefix:"LOGIN_RATE_"`
+}
+
+type LoginRateConfig struct {
+	PerIP          int           `env:"PER_IP"           envDefault:"10"`
+	PerIPWindow    time.Duration `env:"PER_IP_WINDOW"    envDefault:"1m"`
+	PerEmail       int           `env:"PER_EMAIL"        envDefault:"5"`
+	PerEmailWindow time.Duration `env:"PER_EMAIL_WINDOW" envDefault:"15m"`
+}
+
+func (c LoginRateConfig) validate() error {
+	var invalid []error
+	if c.PerIP < 1 {
+		invalid = append(invalid, fmt.Errorf("LOGIN_RATE_PER_IP must be at least 1, got %d", c.PerIP))
+	}
+	if c.PerEmail < 1 {
+		invalid = append(invalid, fmt.Errorf("LOGIN_RATE_PER_EMAIL must be at least 1, got %d", c.PerEmail))
+	}
+	if c.PerIPWindow <= 0 {
+		invalid = append(invalid, fmt.Errorf("LOGIN_RATE_PER_IP_WINDOW must be positive, got %s", c.PerIPWindow))
+	}
+	if c.PerEmailWindow <= 0 {
+		invalid = append(invalid, fmt.Errorf("LOGIN_RATE_PER_EMAIL_WINDOW must be positive, got %s", c.PerEmailWindow))
+	}
+	return errors.Join(invalid...)
 }
 
 type CORSConfig struct {
@@ -115,7 +142,7 @@ func Load() (Config, error) {
 		return cfg, err
 	}
 
-	return cfg, errors.Join(cfg.Mail.validate(), cfg.CORS.validate())
+	return cfg, errors.Join(cfg.Mail.validate(), cfg.CORS.validate(), cfg.LoginRate.validate())
 }
 
 func (c DBConfig) LogValue() slog.Value {
