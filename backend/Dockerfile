@@ -12,7 +12,8 @@ COPY . .
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 GOOS=linux \
-    go build -trimpath -ldflags="-s -w" -o /out/api ./cmd/api
+    go build -trimpath -ldflags="-s -w" -o /out/api ./cmd/api && \
+    go build -trimpath -ldflags="-s -w" -o /out/bootstrap ./cmd/bootstrap
 
 # ---- runtime stage ----
 FROM alpine:3
@@ -20,6 +21,7 @@ FROM alpine:3
 RUN adduser -D -u 10001 appuser
 
 COPY --from=build /out/api /usr/local/bin/api
+COPY --from=build /out/bootstrap /usr/local/bin/bootstrap
 
 USER 10001
 
