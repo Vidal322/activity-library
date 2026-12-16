@@ -119,3 +119,26 @@ func ListMaterials(ctx context.Context, pool *pgxpool.Pool) ([]Material, error) 
 
 	return materials, nil
 }
+
+const createMaterialQuery = `
+	INSERT INTO materials (name, description)
+	VALUES ($1, $2)
+	RETURNING id, name, description`
+
+func CreateMaterial(
+	ctx context.Context,
+	pool *pgxpool.Pool,
+	name, description string,
+) (Material, error) {
+	rows, err := pool.Query(ctx, createMaterialQuery, name, description)
+	if err != nil {
+		return Material{}, classify(err)
+	}
+
+	material, err := pgx.CollectExactlyOneRow(rows, pgx.RowToStructByName[Material])
+	if err != nil {
+		return Material{}, classify(err)
+	}
+
+	return material, nil
+}

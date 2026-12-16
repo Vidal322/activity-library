@@ -110,6 +110,8 @@ CREATE TABLE materials (
     updated_at  timestamptz NOT NULL DEFAULT now()
 );
 
+CREATE UNIQUE INDEX materials_name_lower_key ON materials (lower(name));
+
 CREATE TRIGGER materials_set_updated_at
     BEFORE UPDATE ON materials
     FOR EACH ROW EXECUTE FUNCTION set_updated_at();
