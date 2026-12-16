@@ -53,7 +53,9 @@ export interface GameSummary {
   no_materials: boolean
   publish_state: 'draft' | 'published'
   original_id: string | null
+  variation_count: number
   authors: Author[]
+  categories: GameCategory[]
 }
 
 export interface GamePage {
@@ -116,12 +118,49 @@ export interface GameBlock {
   position: number
 }
 
+export interface GameVariation {
+  id: string
+  title: string
+  description: string
+  min_participants: number | null
+  max_participants: number | null
+  duration_min: number | null
+  duration_max: number | null
+  no_materials: boolean
+  publish_state: 'draft' | 'published'
+}
+
+export interface Material {
+  id: string
+  name: string
+  description: string
+}
+
+export interface ParsedMaterial {
+  name: string
+  quantity_base: number
+  quantity_per_participant: number
+  optional: boolean
+  material_id: string | null
+}
+
+export interface ParsedGame {
+  title: string
+  description: string
+  duration_min: number | null
+  duration_max: number | null
+  min_participants: number | null
+  max_participants: number | null
+  materials: ParsedMaterial[]
+  blocks: { type: BlockType; content: string }[]
+}
+
 export interface GameDetail extends GameSummary {
   own: GameSpine
-  categories: GameCategory[]
   locations: Location[]
   materials: GameMaterial[]
   blocks: GameBlock[]
+  variations: GameVariation[]
 }
 
 export type SortOrder = 'relevance' | 'newest' | 'title' | 'duration'
@@ -159,4 +198,12 @@ export const api = {
   game: (id: string) => request<GameDetail>(`/games/${id}`),
   categories: () => request<{ families: CategoryFamily[] }>('/categories'),
   locations: () => request<{ locations: Location[] }>('/locations'),
+  createMaterial: (name: string, description?: string) =>
+    request<Material>('/materials', {
+      method: 'POST',
+      body: JSON.stringify({ name, description }),
+    }),
+  duplicateGame: (id: string) => request<GameDetail>(`/games/${id}/duplicate`, { method: 'POST' }),
+  parseGame: (text: string) =>
+    request<ParsedGame>('/games/parse', { method: 'POST', body: JSON.stringify({ text }) }),
 }

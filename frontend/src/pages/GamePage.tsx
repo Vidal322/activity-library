@@ -227,24 +227,6 @@ function Spine({ game, original }: { game: GameDetail; original: GameDetail | nu
   )
 }
 
-function useVariations(id: string, enabled: boolean) {
-  return useQuery({
-    queryKey: ['variations', id],
-    enabled,
-    queryFn: async () => {
-      const found: Awaited<ReturnType<typeof api.games>>['games'] = []
-      let cursor: string | undefined
-      for (let i = 0; i < 6; i++) {
-        const page = await api.games({ categories: [], locations: [], sort: 'title' }, cursor)
-        found.push(...page.games.filter((g) => g.original_id === id))
-        if (!page.next_cursor) break
-        cursor = page.next_cursor
-      }
-      return found
-    },
-  })
-}
-
 function differenceWords(game: GameDetail, v: GameDetail['own'] & { title: string }): string {
   const parts: string[] = []
   const sameDuration = v.duration_min === game.duration_min && v.duration_max === game.duration_max
@@ -260,8 +242,7 @@ function differenceWords(game: GameDetail, v: GameDetail['own'] & { title: strin
 }
 
 function Variations({ game }: { game: GameDetail }) {
-  const variations = useVariations(game.id, game.original_id === null)
-  const list = variations.data ?? []
+  const list = game.variations
   if (list.length === 0) return null
   return (
     <section className="section" aria-labelledby="var-title">

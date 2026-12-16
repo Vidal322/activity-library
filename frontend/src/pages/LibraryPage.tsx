@@ -145,12 +145,7 @@ export function LibraryPage() {
     getNextPageParam: (last) => last.next_cursor ?? undefined,
   })
 
-  const list = games.data?.pages.flatMap((p) => p.games).filter((g) => !g.original_id) ?? []
-
-  const { hasNextPage, isFetchingNextPage, fetchNextPage, isSuccess } = games
-  useEffect(() => {
-    if (isSuccess && list.length === 0 && hasNextPage && !isFetchingNextPage) fetchNextPage()
-  }, [isSuccess, list.length, hasNextPage, isFetchingNextPage, fetchNextPage])
+  const list = games.data?.pages.flatMap((p) => p.games) ?? []
 
   const names = useMemo(() => {
     const map = new Map<string, string>()
