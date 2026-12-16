@@ -147,6 +147,12 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if !user.Active {
+		s.clearSessionCookie(w)
+		s.writeUnauthorized(w, msgNotAuthenticated)
+		return
+	}
+
 	err = writeJSON(w, http.StatusOK, newUserDetail(user))
 	if err != nil {
 		slog.Error("could not write handleMe response", "error", err)
@@ -228,6 +234,27 @@ func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := store.ChangePassword(r.Context(), s.pool, user.ID, hash); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			s.clearSessionCookie(w)
+			s.writeUnauthorized(w, msgNotAuthenticated)
+			return
+		}
+		s.writeStoreError(w, err)
+		return
+	}
+
+	s.clearSessionCookie(w)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) handleDeleteAccount(w http.ResponseWriter, r *http.Request) {
+	userID, ok := userIDFromContext(r.Context())
+	if !ok {
+		s.writeInternalError(w, "no user on an authenticated route", "path", r.URL.Path)
+		return
+	}
+
+	if err := store.DeleteAccount(r.Context(), s.pool, userID); err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			s.clearSessionCookie(w)
 			s.writeUnauthorized(w, msgNotAuthenticated)

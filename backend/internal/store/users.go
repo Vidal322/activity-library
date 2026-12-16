@@ -119,3 +119,48 @@ func ChangePassword(ctx context.Context, pool *pgxpool.Pool, userID string, pass
 
 	return nil
 }
+
+const deleteAccountQuery = `
+	UPDATE users
+	SET active = false
+	WHERE id = $1
+	  AND active
+	RETURNING role
+`
+
+func DeleteAccount(ctx context.Context, pool *pgxpool.Pool, userID string) error {
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return classify(err)
+	}
+	defer tx.Rollback(ctx)
+
+	if _, err := tx.Exec(ctx, lockLiveAdminsQuery); err != nil {
+		return classify(err)
+	}
+
+	var role string
+	if err := tx.QueryRow(ctx, deleteAccountQuery, userID).Scan(&role); err != nil {
+		return classify(err)
+	}
+
+	if role == "admin" {
+		var admins int
+		if err := tx.QueryRow(ctx, countLiveAdminsQuery).Scan(&admins); err != nil {
+			return classify(err)
+		}
+		if admins == 0 {
+			return constraintErr("users_last_admin", ErrConflict)
+		}
+	}
+
+	if err := RevokeAllSessionsForUser(ctx, tx, userID); err != nil {
+		return err
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return classify(err)
+	}
+
+	return nil
+}

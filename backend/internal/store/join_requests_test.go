@@ -1,10 +1,12 @@
 package store_test
 
 import (
+	"context"
 	"errors"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Vidal322/activity-library/internal/store"
 )
@@ -426,4 +428,79 @@ func TestRejectJoinRequestRefusesAnUnknownRequest(t *testing.T) {
 	if !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("error = %v, want %v", err, store.ErrNotFound)
 	}
+}
+
+func TestListPendingJoinRequestsHidesADeletedRequester(t *testing.T) {
+	pool, ctx := usersTest(t)
+
+	live := insertUser(t, pool, ctx, "Rui Costa", "rui@example.test", "outsider", nil)
+	gone := insertUser(t, pool, ctx, "Eva Lopes", "eva@example.test", "outsider", nil)
+	for _, id := range []string{live, gone} {
+		if _, err := store.CreateJoinRequest(ctx, pool, id, "Posso entrar?"); err != nil {
+			t.Fatalf("could not create a join request: %v", err)
+		}
+	}
+	if _, err := pool.Exec(ctx, `UPDATE users SET active = false WHERE id = $1`, gone); err != nil {
+		t.Fatalf("could not delete the requester: %v", err)
+	}
+
+	got, err := store.ListPendingJoinRequests(ctx, pool)
+	if err != nil {
+		t.Fatalf("could not list the join requests: %v", err)
+	}
+	if len(got) != 1 || got[0].RequesterID != live {
+		t.Errorf("got %+v, want only the live requester's request", got)
+	}
+}
+
+func deletedRequesterFixture(t *testing.T) (ctx context.Context, pool *pgxpool.Pool, admin, outsider, requestID string) {
+	t.Helper()
+
+	pool, ctx = usersTest(t)
+
+	admin = insertUser(t, pool, ctx, "Ana Marques", "ana@example.test", "admin", nil)
+	outsider = insertUser(t, pool, ctx, "Rui Costa", "rui@example.test", "outsider", nil)
+
+	created, err := store.CreateJoinRequest(ctx, pool, outsider, "Posso entrar?")
+	if err != nil {
+		t.Fatalf("could not create a join request: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE users SET active = false WHERE id = $1`, outsider); err != nil {
+		t.Fatalf("could not delete the requester: %v", err)
+	}
+
+	return ctx, pool, admin, outsider, created.ID
+}
+
+func assertDeletedRequesterUntouched(t *testing.T, ctx context.Context, pool *pgxpool.Pool, outsider, requestID string) {
+	t.Helper()
+
+	user, err := store.GetUserByID(ctx, pool, outsider)
+	assertRole(t, user, err, "outsider")
+
+	var state string
+	if err := pool.QueryRow(ctx, `SELECT state FROM join_requests WHERE id = $1`, requestID).Scan(&state); err != nil {
+		t.Fatalf("could not read the request back: %v", err)
+	}
+	if state != "pending" {
+		t.Errorf("state = %q, want pending", state)
+	}
+}
+
+func TestAcceptJoinRequestRefusesADeletedRequester(t *testing.T) {
+	ctx, pool, admin, outsider, requestID := deletedRequesterFixture(t)
+
+	if _, err := store.AcceptJoinRequest(ctx, pool, requestID, admin); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("error = %v, want ErrNotFound", err)
+	}
+	assertDeletedRequesterUntouched(t, ctx, pool, outsider, requestID)
+}
+
+func TestRejectJoinRequestRefusesADeletedRequester(t *testing.T) {
+	ctx, pool, admin, outsider, requestID := deletedRequesterFixture(t)
+
+	if _, err := store.RejectJoinRequest(ctx, pool, requestID, admin); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("error = %v, want ErrNotFound", err)
+	}
+	assertDeletedRequesterUntouched(t, ctx, pool, outsider, requestID)
 }

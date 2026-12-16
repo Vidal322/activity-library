@@ -509,3 +509,138 @@ func TestChangePasswordRefusesADeletedAccount(t *testing.T) {
 		t.Errorf("PassHash = %q, want it left unchanged", stored.PassHash)
 	}
 }
+
+func TestDeleteAccountDeactivatesAndRevokesEverySession(t *testing.T) {
+	pool, ctx := usersTest(t)
+
+	ana := insertUser(t, pool, ctx, "Ana", "ana@example.test", "member", nil)
+	bruno := insertUser(t, pool, ctx, "Bruno", "bruno@example.test", "admin", nil)
+	newSession(t, pool, ctx, ana, "hash-ana-1")
+	newSession(t, pool, ctx, ana, "hash-ana-2")
+	newSession(t, pool, ctx, bruno, "hash-bruno")
+
+	if err := store.DeleteAccount(ctx, pool, ana); err != nil {
+		t.Fatalf("could not delete the account: %v", err)
+	}
+
+	user, err := store.GetUserByID(ctx, pool, ana)
+	if err != nil {
+		t.Fatalf("could not read the account back: %v", err)
+	}
+	if user.Active {
+		t.Error("Active = true, want false")
+	}
+	if user.Role != "member" {
+		t.Errorf("role = %q, want it left as member", user.Role)
+	}
+
+	for _, hash := range []string{"hash-ana-1", "hash-ana-2"} {
+		if _, err := store.GetSession(ctx, pool, hash); !errors.Is(err, store.ErrNotFound) {
+			t.Errorf("GetSession(%s) error = %v, want ErrNotFound", hash, err)
+		}
+	}
+	if _, err := store.GetSession(ctx, pool, "hash-bruno"); err != nil {
+		t.Errorf("another account's session was revoked: %v", err)
+	}
+}
+
+func TestDeleteAccountRefusesTheLastAdmin(t *testing.T) {
+	pool, ctx := usersTest(t)
+
+	ana := insertUser(t, pool, ctx, "Ana", "ana@example.test", "admin", nil)
+	insertUser(t, pool, ctx, "Bruno", "bruno@example.test", "member", nil)
+	newSession(t, pool, ctx, ana, "hash-ana")
+
+	err := store.DeleteAccount(ctx, pool, ana)
+	assertConstraint(t, err, store.ErrConflict, "users_last_admin")
+
+	user, err := store.GetUserByID(ctx, pool, ana)
+	if err != nil {
+		t.Fatalf("could not read the account back: %v", err)
+	}
+	if !user.Active || user.Role != "admin" {
+		t.Errorf("account = active %v role %q, want it untouched", user.Active, user.Role)
+	}
+	if _, err := store.GetSession(ctx, pool, "hash-ana"); err != nil {
+		t.Errorf("the refused deletion revoked the session: %v", err)
+	}
+}
+
+func TestDeleteAccountIgnoresADeletedAdminWhenCounting(t *testing.T) {
+	pool, ctx := usersTest(t)
+
+	ana := insertUser(t, pool, ctx, "Ana", "ana@example.test", "admin", nil)
+	bruno := insertUser(t, pool, ctx, "Bruno", "bruno@example.test", "admin", nil)
+	if _, err := pool.Exec(ctx, `UPDATE users SET active = false WHERE id = $1`, bruno); err != nil {
+		t.Fatalf("could not delete the second admin: %v", err)
+	}
+
+	err := store.DeleteAccount(ctx, pool, ana)
+	assertConstraint(t, err, store.ErrConflict, "users_last_admin")
+}
+
+func TestDeleteAccountLetsAnAdminGoWhileAnotherRemains(t *testing.T) {
+	pool, ctx := usersTest(t)
+
+	ana := insertUser(t, pool, ctx, "Ana", "ana@example.test", "admin", nil)
+	insertUser(t, pool, ctx, "Bruno", "bruno@example.test", "admin", nil)
+
+	if err := store.DeleteAccount(ctx, pool, ana); err != nil {
+		t.Fatalf("could not delete one of two admins: %v", err)
+	}
+
+	user, err := store.GetUserByID(ctx, pool, ana)
+	if err != nil {
+		t.Fatalf("could not read the account back: %v", err)
+	}
+	if user.Active {
+		t.Error("Active = true, want false")
+	}
+}
+
+func TestDeleteAccountNotFound(t *testing.T) {
+	pool, ctx := usersTest(t)
+
+	err := store.DeleteAccount(ctx, pool, "00000000-0000-7000-8000-000000000000")
+	if !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("error = %v, want ErrNotFound", err)
+	}
+}
+
+func TestDeleteAccountTwiceIsNotFound(t *testing.T) {
+	pool, ctx := usersTest(t)
+
+	ana := insertUser(t, pool, ctx, "Ana", "ana@example.test", "member", nil)
+	if err := store.DeleteAccount(ctx, pool, ana); err != nil {
+		t.Fatalf("could not delete the account: %v", err)
+	}
+
+	if err := store.DeleteAccount(ctx, pool, ana); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("second deletion error = %v, want ErrNotFound", err)
+	}
+}
+
+func TestDeleteAccountFreesTheEmail(t *testing.T) {
+	pool, ctx := usersTest(t)
+
+	ana := insertUser(t, pool, ctx, "Ana", "ana@example.test", "member", nil)
+	if err := store.DeleteAccount(ctx, pool, ana); err != nil {
+		t.Fatalf("could not delete the account: %v", err)
+	}
+
+	created, err := store.CreateUser(ctx, pool, "Ana", "ANA@example.test", "not-a-real-hash", nil)
+	if err != nil {
+		t.Fatalf("a deleted account still holds its address: %v", err)
+	}
+	if created.ID == ana {
+		t.Error("the new account reused the deleted id")
+	}
+
+	found, err := store.GetUserByEmail(ctx, pool, "ana@example.test")
+	if err != nil {
+		t.Fatalf("could not find the new account: %v", err)
+	}
+	if found.ID != created.ID {
+		t.Errorf("GetUserByEmail id = %q, want %q", found.ID, created.ID)
+	}
+}
