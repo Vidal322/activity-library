@@ -21,18 +21,20 @@ type gameAuthor struct {
 }
 
 type gameSummary struct {
-	ID              string       `json:"id"`
-	Title           string       `json:"title"`
-	Description     string       `json:"description"`
-	Image           *string      `json:"image"`
-	MinParticipants *int32       `json:"min_participants"`
-	MaxParticipants *int32       `json:"max_participants"`
-	DurationMin     *int32       `json:"duration_min"`
-	DurationMax     *int32       `json:"duration_max"`
-	NoMaterials     bool         `json:"no_materials"`
-	PublishState    string       `json:"publish_state"`
-	OriginalID      *string      `json:"original_id"`
-	Authors         []gameAuthor `json:"authors"`
+	ID              string         `json:"id"`
+	Title           string         `json:"title"`
+	Description     string         `json:"description"`
+	Image           *string        `json:"image"`
+	MinParticipants *int32         `json:"min_participants"`
+	MaxParticipants *int32         `json:"max_participants"`
+	DurationMin     *int32         `json:"duration_min"`
+	DurationMax     *int32         `json:"duration_max"`
+	NoMaterials     bool           `json:"no_materials"`
+	PublishState    string         `json:"publish_state"`
+	OriginalID      *string        `json:"original_id"`
+	VariationCount  int32          `json:"variation_count"`
+	Authors         []gameAuthor   `json:"authors"`
+	Categories      []gameCategory `json:"categories"`
 }
 
 // gamesListResponse carries the page and the cursor that reaches the next one.
@@ -50,6 +52,8 @@ func newGameSummary(g store.Game) gameSummary {
 	}
 
 	return gameSummary{
+		Categories:      newGameCategories(g.Categories),
+		VariationCount:  g.VariationCount,
 		ID:              g.ID,
 		Title:           g.Title,
 		Description:     g.Description,
@@ -108,16 +112,16 @@ type gameSpine struct {
 // spine fields, and adds the game's own spine and the associations.
 type gameDetail struct {
 	gameSummary
-	Own        gameSpine      `json:"own"`
-	Categories []gameCategory `json:"categories"`
-	Locations  []gameLocation `json:"locations"`
-	Materials  []gameMaterial `json:"materials"`
-	Blocks     []gameBlock    `json:"blocks"`
+	Own        gameSpine       `json:"own"`
+	Locations  []gameLocation  `json:"locations"`
+	Materials  []gameMaterial  `json:"materials"`
+	Blocks     []gameBlock     `json:"blocks"`
+	Variations []gameVariation `json:"variations"`
 }
 
-func newGameDetail(g store.GameDetail) gameDetail {
-	categories := make([]gameCategory, 0, len(g.Categories))
-	for _, c := range g.Categories {
+func newGameCategories(in []store.GameCategory) []gameCategory {
+	categories := make([]gameCategory, 0, len(in))
+	for _, c := range in {
 		categories = append(categories, gameCategory{
 			ID:           c.ID,
 			Name:         c.Name,
@@ -126,6 +130,37 @@ func newGameDetail(g store.GameDetail) gameDetail {
 			DisplayOrder: c.DisplayOrder,
 			FamilyID:     c.FamilyID,
 			FamilyName:   c.FamilyName,
+		})
+	}
+
+	return categories
+}
+
+type gameVariation struct {
+	ID              string `json:"id"`
+	Title           string `json:"title"`
+	Description     string `json:"description"`
+	MinParticipants *int32 `json:"min_participants"`
+	MaxParticipants *int32 `json:"max_participants"`
+	DurationMin     *int32 `json:"duration_min"`
+	DurationMax     *int32 `json:"duration_max"`
+	NoMaterials     bool   `json:"no_materials"`
+	PublishState    string `json:"publish_state"`
+}
+
+func newGameDetail(g store.GameDetail) gameDetail {
+	variations := make([]gameVariation, 0, len(g.Variations))
+	for _, v := range g.Variations {
+		variations = append(variations, gameVariation{
+			ID:              v.ID,
+			Title:           v.Title,
+			Description:     v.Description,
+			MinParticipants: v.MinParticipants,
+			MaxParticipants: v.MaxParticipants,
+			DurationMin:     v.DurationMin,
+			DurationMax:     v.DurationMax,
+			NoMaterials:     v.NoMaterials,
+			PublishState:    v.PublishState,
 		})
 	}
 
@@ -162,7 +197,7 @@ func newGameDetail(g store.GameDetail) gameDetail {
 			DurationMin:     g.OwnDurationMin,
 			DurationMax:     g.OwnDurationMax,
 		},
-		Categories: categories,
+		Variations: variations,
 		Locations:  locations,
 		Materials:  materials,
 		Blocks:     blocks,

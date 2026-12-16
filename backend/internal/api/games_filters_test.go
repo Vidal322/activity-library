@@ -464,11 +464,11 @@ func TestHandleGamesListCombinesScalarAndCategoryFilters(t *testing.T) {
 	}
 }
 
-// TestHandleGamesListScalarFiltersMatchTheResolvedSpine is the filter reading
+// TestHandleGamesListScalarFiltersLeaveVariantsOut is the filter reading
 // the same numbers the card shows. A variant that sets nothing is held to its
 // original's bands, and one that states a band of its own is held to that, so
 // a filter never returns a game whose card plainly does not fit.
-func TestHandleGamesListScalarFiltersMatchTheResolvedSpine(t *testing.T) {
+func TestHandleGamesListScalarFiltersLeaveVariantsOut(t *testing.T) {
 	srv, pool := newAuthedTestServer(t)
 	ctx := testContext(t)
 
@@ -507,20 +507,19 @@ func TestHandleGamesListScalarFiltersMatchTheResolvedSpine(t *testing.T) {
 		want  []string
 	}{
 		"inside the original's band": {
-			"participants=15",
-			[]string{testGameVariantShort, testGameVariant, testGamePublishedNewer},
+			"participants=15", []string{testGamePublishedNewer},
 		},
 		"outside it": {
 			"participants=100", nil,
 		},
 		"duration of the original": {
-			"duration=45", []string{testGameVariant, testGamePublishedNewer},
+			"duration=45", []string{testGamePublishedNewer},
 		},
-		"duration the variant states": {
-			"duration=5", []string{testGameVariantShort},
+		"duration only a variant states": {
+			"duration=5", nil,
 		},
-		"search reads the same spine": {
-			"query=sacos&duration=5", []string{testGameVariantShort},
+		"search leaves variants out": {
+			"query=sacos&duration=5", nil,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

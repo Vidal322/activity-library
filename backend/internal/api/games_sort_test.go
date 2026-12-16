@@ -30,13 +30,13 @@ const (
 
 var (
 	sortNewestOrder = []string{
-		sortGameAbelha, sortGameVariant, sortGameBalao, sortGameArvore, sortGameZebra,
+		sortGameAbelha, sortGameBalao, sortGameArvore, sortGameZebra,
 	}
 	sortTitleOrder = []string{
-		sortGameAbelha, sortGameArvore, sortGameBalao, sortGameVariant, sortGameZebra,
+		sortGameAbelha, sortGameArvore, sortGameBalao, sortGameZebra,
 	}
 	sortDurationOrder = []string{
-		sortGameArvore, sortGameAbelha, sortGameBalao, sortGameVariant, sortGameZebra,
+		sortGameArvore, sortGameAbelha, sortGameBalao, sortGameZebra,
 	}
 	sortKinds = []string{"newest", "title", "duration"}
 )
@@ -156,22 +156,19 @@ func TestHandleGamesListSortsByDurationShortestFirst(t *testing.T) {
 	assertGameIDs(t, getGamesFiltered(t, srv.URL, "sort=duration"), sortDurationOrder...)
 }
 
-func TestHandleGamesListSortsVariantByInheritedDuration(t *testing.T) {
+func TestHandleGamesListLeavesVariantsOutOfEverySort(t *testing.T) {
 	srv, pool := newAuthedTestServer(t)
 	seedSortFixture(t, testContext(t), pool)
 
-	body := getGamesFiltered(t, srv.URL, "sort=duration")
-	assertGameIDs(t, body, sortDurationOrder...)
-
-	for i, g := range body.Games {
-		if g.ID != sortGameVariant {
-			continue
-		}
-		if g.DurationMin == nil || *g.DurationMin != 25 {
-			t.Errorf("variant duration_min = %v, want 25", g.DurationMin)
-		}
-		if i != 3 {
-			t.Errorf("variant sits at %d, want between Balão and Zebra Run", i)
+	for _, sort := range sortKinds {
+		body := getGamesFiltered(t, srv.URL, "sort="+sort)
+		for _, g := range body.Games {
+			if g.ID == sortGameVariant {
+				t.Errorf("sort=%s lists the variant", sort)
+			}
+			if g.ID == sortGameBalao && g.VariationCount != 1 {
+				t.Errorf("sort=%s Balão variation_count = %d, want 1", sort, g.VariationCount)
+			}
 		}
 	}
 }
@@ -222,7 +219,7 @@ func TestHandleGamesListSortByDurationPutsMissingDurationsLast(t *testing.T) {
 	assertIDs(t, pageGames(t, srv.URL, "sort=duration", 1), want...)
 
 	wantTitle := []string{
-		sortGameAbelha, sortGameArvore, sortGameBalao, sortGameVariant,
+		sortGameAbelha, sortGameArvore, sortGameBalao,
 		sortGameNoDurationHigh, sortGameNoDurationLow, sortGameZebra,
 	}
 	assertGameIDs(t, getGamesFiltered(t, srv.URL, "sort=title"), wantTitle...)
