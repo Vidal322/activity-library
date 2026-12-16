@@ -30,6 +30,8 @@ var envKeys = []string{
 	// ever dropped, and the test guarding that would pass for the wrong reason.
 	"DSN", "TTL", "COOKIE_SECURE",
 	"BOOTSTRAP_ADMIN_NAME", "BOOTSTRAP_ADMIN_EMAIL", "BOOTSTRAP_ADMIN_PASSWORD",
+	"TRUST_PROXY_HEADERS", "LOGIN_RATE_PER_IP", "LOGIN_RATE_PER_IP_WINDOW",
+	"LOGIN_RATE_PER_EMAIL", "LOGIN_RATE_PER_EMAIL_WINDOW",
 }
 
 // setEnv installs exactly the given variables and removes the rest.
@@ -443,5 +445,93 @@ func TestBootstrapAdminLogValueRedactsThePassword(t *testing.T) {
 	out := buf.String()
 	if !strings.Contains(out, "[redacted]") || strings.Contains(out, "hunter2") {
 		t.Errorf("log output %q leaks or omits the redaction", out)
+	}
+}
+
+func TestLoadConfigLoginRateDefaults(t *testing.T) {
+	setEnv(t, map[string]string{"DB_DSN": testDSN})
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() returned an unexpected error: %v", err)
+	}
+
+	if cfg.LoginRate.PerIP != 10 {
+		t.Errorf("LoginRate.PerIP = %d, want 10", cfg.LoginRate.PerIP)
+	}
+	if cfg.LoginRate.PerIPWindow != time.Minute {
+		t.Errorf("LoginRate.PerIPWindow = %v, want 1m", cfg.LoginRate.PerIPWindow)
+	}
+	if cfg.LoginRate.PerEmail != 5 {
+		t.Errorf("LoginRate.PerEmail = %d, want 5", cfg.LoginRate.PerEmail)
+	}
+	if cfg.LoginRate.PerEmailWindow != 15*time.Minute {
+		t.Errorf("LoginRate.PerEmailWindow = %v, want 15m", cfg.LoginRate.PerEmailWindow)
+	}
+	if cfg.TrustProxyHeaders {
+		t.Error("TrustProxyHeaders = true, want false")
+	}
+}
+
+func TestLoadConfigLoginRateOverrides(t *testing.T) {
+	setEnv(t, map[string]string{
+		"DB_DSN":                      testDSN,
+		"LOGIN_RATE_PER_IP":           "20",
+		"LOGIN_RATE_PER_IP_WINDOW":    "30s",
+		"LOGIN_RATE_PER_EMAIL":        "7",
+		"LOGIN_RATE_PER_EMAIL_WINDOW": "1h",
+		"TRUST_PROXY_HEADERS":         "true",
+	})
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() returned an unexpected error: %v", err)
+	}
+
+	if cfg.LoginRate.PerIP != 20 {
+		t.Errorf("LoginRate.PerIP = %d, want 20", cfg.LoginRate.PerIP)
+	}
+	if cfg.LoginRate.PerIPWindow != 30*time.Second {
+		t.Errorf("LoginRate.PerIPWindow = %v, want 30s", cfg.LoginRate.PerIPWindow)
+	}
+	if cfg.LoginRate.PerEmail != 7 {
+		t.Errorf("LoginRate.PerEmail = %d, want 7", cfg.LoginRate.PerEmail)
+	}
+	if cfg.LoginRate.PerEmailWindow != time.Hour {
+		t.Errorf("LoginRate.PerEmailWindow = %v, want 1h", cfg.LoginRate.PerEmailWindow)
+	}
+	if !cfg.TrustProxyHeaders {
+		t.Error("TrustProxyHeaders = false, want true")
+	}
+}
+
+func TestLoadConfigRejectsNonPositiveLoginRates(t *testing.T) {
+	cases := []map[string]string{
+		{"LOGIN_RATE_PER_IP": "0"},
+		{"LOGIN_RATE_PER_IP": "-1"},
+		{"LOGIN_RATE_PER_EMAIL": "0"},
+		{"LOGIN_RATE_PER_IP_WINDOW": "0s"},
+		{"LOGIN_RATE_PER_EMAIL_WINDOW": "-1m"},
+	}
+
+	for _, c := range cases {
+		var name string
+		vars := map[string]string{"DB_DSN": testDSN}
+		for k, v := range c {
+			name = k
+			vars[k] = v
+		}
+
+		t.Run(name+"="+vars[name], func(t *testing.T) {
+			setEnv(t, vars)
+
+			_, err := Load()
+			if err == nil {
+				t.Fatal("Load() succeeded, want an error")
+			}
+			if !strings.Contains(err.Error(), name) {
+				t.Errorf("error %q does not name %s", err, name)
+			}
+		})
 	}
 }

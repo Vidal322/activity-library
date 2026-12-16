@@ -244,3 +244,13 @@ func TestCORSUsesConfiguredOrigins(t *testing.T) {
 		t.Errorf("Allow-Origin = %q, want empty", got)
 	}
 }
+
+func TestCORSExposesRetryAfter(t *testing.T) {
+	srv, _ := newTestServer(t)
+
+	res, _ := corsDo(t, http.MethodGet, srv.URL+"/health", testAllowedOrigin, nil, nil, "")
+
+	if got := res.Header.Get("Access-Control-Expose-Headers"); !strings.Contains(got, "Retry-After") {
+		t.Errorf("Expose-Headers = %q, want it to contain Retry-After", got)
+	}
+}

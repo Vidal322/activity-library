@@ -74,6 +74,12 @@ func testConfig() config.Config {
 		Invitation: config.InvitationConfig{
 			TTL: testInvitationTTL,
 		},
+		LoginRate: config.LoginRateConfig{
+			PerIP:          1000,
+			PerIPWindow:    time.Minute,
+			PerEmail:       1000,
+			PerEmailWindow: 15 * time.Minute,
+		},
 	}
 }
 

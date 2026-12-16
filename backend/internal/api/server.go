@@ -14,6 +14,7 @@ import (
 
 	"github.com/Vidal322/activity-library/internal/config"
 	"github.com/Vidal322/activity-library/internal/mail"
+	"github.com/Vidal322/activity-library/internal/ratelimit"
 )
 
 const (
@@ -23,6 +24,8 @@ const (
 	idleTimeout      = time.Minute
 	shutdownTimeout  = 15 * time.Second
 	readinessTimeout = 2 * time.Second
+
+	limiterSweepInterval = time.Minute
 )
 
 // Server carries the dependencies every handler shares. Handler methods hang
@@ -32,14 +35,30 @@ type Server struct {
 	pool   *pgxpool.Pool
 	mailer mail.Mailer
 	logger *slog.Logger
+
+	loginIPLimiter    *ratelimit.Limiter
+	loginEmailLimiter *ratelimit.Limiter
+	signupLimiter     *ratelimit.Limiter
+	invitationLimiter *ratelimit.Limiter
 }
 
 func NewServer(cfg config.Config, pool *pgxpool.Pool, mailer mail.Mailer) *Server {
+	return newServer(cfg, pool, mailer, time.Now)
+}
+
+func newServer(cfg config.Config, pool *pgxpool.Pool, mailer mail.Mailer, now func() time.Time) *Server {
+	rl := cfg.LoginRate
+
 	return &Server{
 		config: cfg,
 		pool:   pool,
 		mailer: mailer,
 		logger: slog.Default(),
+
+		loginIPLimiter:    ratelimit.New(rl.PerIP, rl.PerIPWindow, now),
+		loginEmailLimiter: ratelimit.New(rl.PerEmail, rl.PerEmailWindow, now),
+		signupLimiter:     ratelimit.New(rl.PerIP, rl.PerIPWindow, now),
+		invitationLimiter: ratelimit.New(rl.PerIP, rl.PerIPWindow, now),
 	}
 }
 
@@ -54,6 +73,10 @@ func (s *Server) serve(h http.Handler) error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+
+	for _, l := range []*ratelimit.Limiter{s.loginIPLimiter, s.loginEmailLimiter, s.signupLimiter, s.invitationLimiter} {
+		go l.RunSweeper(ctx, limiterSweepInterval)
+	}
 
 	errCh := make(chan error, 1)
 	go func() {

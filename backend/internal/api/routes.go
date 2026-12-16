@@ -17,6 +17,9 @@ func (s *Server) routes() http.Handler {
 
 	r.Use(middleware.RequestID)
 	r.Use(middleware.ClientIPFromRemoteAddr)
+	if s.config.TrustProxyHeaders {
+		r.Use(middleware.ClientIPFromXFF())
+	}
 	r.Use(s.logRequests)
 	r.Use(middleware.Recoverer)
 	r.Use(s.cors)
@@ -27,14 +30,14 @@ func (s *Server) routes() http.Handler {
 	r.Get("/readyz", s.handleReadiness)
 
 	r.Route(apiPrefix, func(r chi.Router) {
-		r.Post("/users", s.handleCreateUser)
-		r.Post("/invitations/lookup", s.handleLookupInvitation)
-		r.Post("/invitations/accept", s.handleAcceptInvitation)
+		r.With(s.limitByIP(s.signupLimiter)).Post("/users", s.handleCreateUser)
+		r.With(s.limitByIP(s.invitationLimiter)).Post("/invitations/lookup", s.handleLookupInvitation)
+		r.With(s.limitByIP(s.invitationLimiter)).Post("/invitations/accept", s.handleAcceptInvitation)
 		r.Route("/auth", func(r chi.Router) {
 			r.With(s.requireAuth).Get("/me", s.handleMe)
 			r.With(s.requireAuth).Delete("/me", s.handleDeleteAccount)
 			r.With(s.requireAuth).Put("/password", s.handleChangePassword)
-			r.Post("/login", s.handleLogin)
+			r.With(s.limitByIP(s.loginIPLimiter)).Post("/login", s.handleLogin)
 			r.Post("/logout", s.handleLogout)
 		})
 

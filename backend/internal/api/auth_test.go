@@ -13,7 +13,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Vidal322/activity-library/internal/auth"
-	"github.com/Vidal322/activity-library/internal/config"
 )
 
 // These tests drive POST /v1/auth/login over a real socket, like the user tests
@@ -339,9 +338,8 @@ func TestHandleLoginAcceptsCredentialsRegistrationWouldRefuse(t *testing.T) {
 func TestLoginCookieAttributes(t *testing.T) {
 	for _, secure := range []bool{true, false} {
 		t.Run(fmt.Sprintf("secure=%v", secure), func(t *testing.T) {
-			cfg := config.Config{
-				Session: config.SessionConfig{TTL: testSessionTTL, CookieSecure: secure},
-			}
+			cfg := testConfig()
+			cfg.Session.CookieSecure = secure
 			srv, pool := newTestServerWithConfig(t, cfg)
 			ctx := testContext(t)
 

@@ -48,10 +48,17 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	emailKey := strings.ToLower(req.Email)
+	if ok, wait := s.loginEmailLimiter.Check(emailKey); !ok {
+		s.writeRateLimited(w, r, wait, "limit", "email", "email", maskEmail(emailKey))
+		return
+	}
+
 	user, err := store.GetUserByEmail(r.Context(), s.pool, req.Email)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			auth.VerifyDummy(req.Password)
+			s.loginEmailLimiter.Allow(emailKey)
 			s.writeUnauthorized(w, msgInvalidCredentials)
 			return
 		}
@@ -74,6 +81,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if !decision || !user.Active {
+		s.loginEmailLimiter.Allow(emailKey)
 		s.writeUnauthorized(w, msgInvalidCredentials)
 		return
 	}
