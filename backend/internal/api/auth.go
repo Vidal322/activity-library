@@ -240,3 +240,24 @@ func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 	s.clearSessionCookie(w)
 	w.WriteHeader(http.StatusNoContent)
 }
+
+func (s *Server) handleDeleteAccount(w http.ResponseWriter, r *http.Request) {
+	userID, ok := userIDFromContext(r.Context())
+	if !ok {
+		s.writeInternalError(w, "no user on an authenticated route", "path", r.URL.Path)
+		return
+	}
+
+	if err := store.DeleteAccount(r.Context(), s.pool, userID); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			s.clearSessionCookie(w)
+			s.writeUnauthorized(w, msgNotAuthenticated)
+			return
+		}
+		s.writeStoreError(w, err)
+		return
+	}
+
+	s.clearSessionCookie(w)
+	w.WriteHeader(http.StatusNoContent)
+}
