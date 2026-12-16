@@ -59,6 +59,7 @@ const listPendingJoinRequestsQuery = `
 	FROM join_requests jr
 	JOIN users u ON u.id = jr.requester
 	WHERE jr.state = 'pending'
+	  AND u.active
 	ORDER BY jr.created_at, jr.id
 `
 
@@ -85,7 +86,8 @@ const decideJoinRequestQuery = `
 	    decided_by = @decided_by,
 	    decided_at = now()
 	WHERE id = @id
-  AND state = 'pending'
+	  AND state = 'pending'
+	  AND EXISTS (SELECT 1 FROM users u WHERE u.id = join_requests.requester AND u.active)
 	RETURNING id, requester, message, state, decided_by, created_at, decided_at
 `
 
@@ -118,6 +120,7 @@ const promoteOutsiderQuery = `
 	SET role = 'member'
 	WHERE id = @id
 	  AND role = 'outsider'
+	  AND active
 `
 
 func AcceptJoinRequest(
