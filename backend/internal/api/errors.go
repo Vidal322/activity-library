@@ -3,7 +3,11 @@ package api
 import (
 	"errors"
 	"log/slog"
+	"math"
 	"net/http"
+	"strconv"
+	"strings"
+	"time"
 
 	"github.com/Vidal322/activity-library/internal/store"
 )
@@ -17,6 +21,7 @@ const (
 	msgNotAdmin           = "you need admin permissions"
 	msgNotMember          = "you must be a member of the organization"
 	msgWrongPassword      = "current password is incorrect"
+	msgTooManyRequests    = "too many attempts, try again later"
 )
 
 var conflictMessages = map[string]string{
@@ -196,4 +201,32 @@ func (s *Server) writeForbidden(w http.ResponseWriter, msg string) {
 	if err := writeErrorJSON(w, http.StatusForbidden, msg); err != nil {
 		slog.Error("Failed to write forbidden request response", "error", err)
 	}
+}
+
+func retryAfterSeconds(d time.Duration) string {
+	secs := int(math.Ceil(d.Seconds()))
+	if secs < 1 {
+		secs = 1
+	}
+
+	return strconv.Itoa(secs)
+}
+
+func (s *Server) writeRateLimited(w http.ResponseWriter, r *http.Request, wait time.Duration, logArgs ...any) {
+	logger := loggerFrom(r.Context())
+	logger.Warn("Rate limited", logArgs...)
+
+	w.Header().Set("Retry-After", retryAfterSeconds(wait))
+	if err := writeErrorJSON(w, http.StatusTooManyRequests, msgTooManyRequests); err != nil {
+		logger.Error("Failed to write rate limited response", "error", err)
+	}
+}
+
+func maskEmail(email string) string {
+	at := strings.LastIndex(email, "@")
+	if at < 1 {
+		return "***"
+	}
+
+	return email[:1] + "***" + email[at:]
 }
