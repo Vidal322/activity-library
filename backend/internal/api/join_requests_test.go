@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -27,8 +28,22 @@ func createJoinRequest(t *testing.T, baseURL, body string) joinRequestDetail {
 	return got
 }
 
+func newOutsiderTestServer(t *testing.T) *httptest.Server {
+	t.Helper()
+
+	srv, pool := newAuthedTestServer(t)
+
+	if _, err := pool.Exec(testContext(t),
+		`UPDATE users SET role = 'outsider' WHERE id = $1`, testSessionUserID,
+	); err != nil {
+		t.Fatalf("could not make the session account an outsider: %v", err)
+	}
+
+	return srv
+}
+
 func TestHandleCreateJoinRequestReturnsThePendingRequest(t *testing.T) {
-	srv, _ := newAuthedTestServer(t)
+	srv := newOutsiderTestServer(t)
 
 	got := createJoinRequest(t, srv.URL, `{"message":"  Posso entrar?  "}`)
 
@@ -53,7 +68,7 @@ func TestHandleCreateJoinRequestReturnsThePendingRequest(t *testing.T) {
 }
 
 func TestHandleCreateJoinRequestAllowsNoMessage(t *testing.T) {
-	srv, _ := newAuthedTestServer(t)
+	srv := newOutsiderTestServer(t)
 
 	got := createJoinRequest(t, srv.URL, `{}`)
 
@@ -63,7 +78,7 @@ func TestHandleCreateJoinRequestAllowsNoMessage(t *testing.T) {
 }
 
 func TestHandleCreateJoinRequestRequiresASession(t *testing.T) {
-	srv, _ := newAuthedTestServer(t)
+	srv := newOutsiderTestServer(t)
 
 	status, body := send(t, http.MethodPost, srv.URL+"/v1/joinrequests", `{"message":"hi"}`, false)
 	if status != http.StatusUnauthorized {
@@ -72,7 +87,7 @@ func TestHandleCreateJoinRequestRequiresASession(t *testing.T) {
 }
 
 func TestHandleCreateJoinRequestRefusesALongMessage(t *testing.T) {
-	srv, _ := newAuthedTestServer(t)
+	srv := newOutsiderTestServer(t)
 
 	body := `{"message":"` + strings.Repeat("é", maxJoinRequestMessage+1) + `"}`
 
@@ -84,13 +99,13 @@ func TestHandleCreateJoinRequestRefusesALongMessage(t *testing.T) {
 }
 
 func TestHandleCreateJoinRequestAcceptsTheLongestMessage(t *testing.T) {
-	srv, _ := newAuthedTestServer(t)
+	srv := newOutsiderTestServer(t)
 
 	createJoinRequest(t, srv.URL, `{"message":"`+strings.Repeat("é", maxJoinRequestMessage)+`"}`)
 }
 
 func TestHandleCreateJoinRequestRefusesABadBody(t *testing.T) {
-	srv, _ := newAuthedTestServer(t)
+	srv := newOutsiderTestServer(t)
 
 	for _, body := range []string{``, `null`, `{"message":1}`, `{"msg":"hi"}`} {
 		status, raw := send(t, http.MethodPost, srv.URL+"/v1/joinrequests", body, true)
@@ -101,7 +116,7 @@ func TestHandleCreateJoinRequestRefusesABadBody(t *testing.T) {
 }
 
 func TestHandleCreateJoinRequestRefusesASecondPendingRequest(t *testing.T) {
-	srv, _ := newAuthedTestServer(t)
+	srv := newOutsiderTestServer(t)
 
 	createJoinRequest(t, srv.URL, `{"message":"first"}`)
 
@@ -110,6 +125,26 @@ func TestHandleCreateJoinRequestRefusesASecondPendingRequest(t *testing.T) {
 		t.Fatalf("status = %d, want %d — body %s", status, http.StatusConflict, body)
 	}
 	assertErrorMessage(t, body, "you already have a pending join request")
+}
+
+func TestHandleCreateJoinRequestRefusesAMember(t *testing.T) {
+	srv, _ := newAuthedTestServer(t)
+
+	status, body := send(t, http.MethodPost, srv.URL+"/v1/joinrequests", `{"message":"hi"}`, true)
+	if status != http.StatusConflict {
+		t.Fatalf("status = %d, want %d — body %s", status, http.StatusConflict, body)
+	}
+	assertErrorMessage(t, body, "you are already a member of the organization")
+}
+
+func TestHandleCreateJoinRequestRefusesAnAdmin(t *testing.T) {
+	baseURL, _ := newAdminTestServer(t)
+
+	status, body := send(t, http.MethodPost, baseURL+"/v1/joinrequests", `{"message":"hi"}`, true)
+	if status != http.StatusConflict {
+		t.Fatalf("status = %d, want %d — body %s", status, http.StatusConflict, body)
+	}
+	assertErrorMessage(t, body, "you are already a member of the organization")
 }
 
 func listPendingJoinRequests(t *testing.T, baseURL string) (string, pendingJoinRequestsResponse) {
@@ -129,9 +164,9 @@ func listPendingJoinRequests(t *testing.T, baseURL string) (string, pendingJoinR
 }
 
 func TestHandleListPendingJoinRequestsReturnsPendingRequests(t *testing.T) {
-	baseURL, _ := newAdminTestServer(t)
+	baseURL, pool := newAdminTestServer(t)
 
-	created := createJoinRequest(t, baseURL, `{"message":"Posso entrar?"}`)
+	outsiderID, joinReqID := seedOutsiderJoinRequest(t, pool)
 
 	_, got := listPendingJoinRequests(t, baseURL)
 
@@ -140,17 +175,17 @@ func TestHandleListPendingJoinRequestsReturnsPendingRequests(t *testing.T) {
 	}
 
 	jr := got.JoinRequests[0]
-	if jr.ID != created.ID {
-		t.Errorf("ID = %q, want %q", jr.ID, created.ID)
+	if jr.ID != joinReqID {
+		t.Errorf("ID = %q, want %q", jr.ID, joinReqID)
 	}
-	if jr.RequesterID != testSessionUserID {
-		t.Errorf("RequesterID = %q, want %q", jr.RequesterID, testSessionUserID)
+	if jr.RequesterID != outsiderID {
+		t.Errorf("RequesterID = %q, want %q", jr.RequesterID, outsiderID)
 	}
-	if jr.RequesterName != "Session User" {
-		t.Errorf("RequesterName = %q, want %q", jr.RequesterName, "Session User")
+	if jr.RequesterName != "Rui Costa" {
+		t.Errorf("RequesterName = %q, want %q", jr.RequesterName, "Rui Costa")
 	}
-	if jr.RequesterEmail != sessionUserEmail {
-		t.Errorf("RequesterEmail = %q, want %q", jr.RequesterEmail, sessionUserEmail)
+	if jr.RequesterEmail != "rui@example.test" {
+		t.Errorf("RequesterEmail = %q, want %q", jr.RequesterEmail, "rui@example.test")
 	}
 	if jr.Message != "Posso entrar?" || jr.State != "pending" {
 		t.Errorf("join request fields not returned: %+v", jr)
