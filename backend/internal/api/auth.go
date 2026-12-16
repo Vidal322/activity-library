@@ -147,6 +147,12 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if !user.Active {
+		s.clearSessionCookie(w)
+		s.writeUnauthorized(w, msgNotAuthenticated)
+		return
+	}
+
 	err = writeJSON(w, http.StatusOK, newUserDetail(user))
 	if err != nil {
 		slog.Error("could not write handleMe response", "error", err)

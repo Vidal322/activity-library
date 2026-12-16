@@ -260,3 +260,39 @@ func TestHandleDeleteAccountFreesTheEmailForRegistration(t *testing.T) {
 		t.Error("the new account reused the deleted account's id")
 	}
 }
+
+func TestHandleMeRefusesADeletedAccount(t *testing.T) {
+	srv, pool := newTestServer(t)
+	ctx := testContext(t)
+
+	id := seedAccount(t, ctx, pool, testEmail, testPassword, true)
+	cookie := login(t, srv.URL, testEmail, testPassword)
+
+	if _, err := pool.Exec(ctx, `UPDATE users SET active = false WHERE id = $1`, id); err != nil {
+		t.Fatalf("could not deactivate the account: %v", err)
+	}
+
+	req, err := http.NewRequest(http.MethodGet, srv.URL+"/v1/auth/me", nil)
+	if err != nil {
+		t.Fatalf("could not build the request: %v", err)
+	}
+	req.AddCookie(cookie)
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("GET /v1/auth/me: %v", err)
+	}
+	defer res.Body.Close()
+
+	if res.StatusCode != http.StatusUnauthorized {
+		t.Errorf("status = %d, want %d", res.StatusCode, http.StatusUnauthorized)
+	}
+	var cleared *http.Cookie
+	for _, c := range res.Cookies() {
+		if c.Name == sessionCookieName {
+			cleared = c
+		}
+	}
+	if cleared == nil || cleared.MaxAge >= 0 {
+		t.Errorf("session cookie = %+v, want it cleared", cleared)
+	}
+}
