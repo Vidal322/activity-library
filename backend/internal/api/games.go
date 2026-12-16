@@ -214,6 +214,12 @@ func (s *Server) handleGamesList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	sort, sorted, err := parseSortParam(query["sort"])
+	if err != nil {
+		s.writeBadRequest(w, "sort: "+err.Error())
+		return
+	}
+
 	filter := store.GameFilter{
 		CategoryIDs:  categoryIDs,
 		LocationIDs:  locationIDs,
@@ -228,7 +234,7 @@ func (s *Server) handleGamesList(w http.ResponseWriter, r *http.Request) {
 	)
 
 	userID, _ := userIDFromContext(r.Context())
-	if q != nil {
+	if q != nil && !sorted {
 		offset, err := parseOffsetCursor(query["cursor"])
 		if err != nil {
 			s.writeBadRequest(w, "cursor: "+err.Error())
@@ -247,14 +253,14 @@ func (s *Server) handleGamesList(w http.ResponseWriter, r *http.Request) {
 			nextCursor = &next
 		}
 	} else {
-		cursor, err := parseCursorParam(query["cursor"])
+		cursor, err := parseCursorParam(query["cursor"], sort)
 		if err != nil {
 			s.writeBadRequest(w, "cursor: "+err.Error())
 			return
 		}
 
 		page, err := store.ListGames(r.Context(), s.pool, filter,
-			store.GamePage{Limit: limit, Cursor: cursor}, userID)
+			store.GamePage{Limit: limit, Cursor: cursor, Sort: sort, Query: q}, userID)
 		if err != nil {
 			s.writeStoreError(w, r, err)
 			return
