@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Vidal322/activity-library/internal/optional"
+	"github.com/Vidal322/activity-library/internal/parse"
 	"github.com/Vidal322/activity-library/internal/store"
 )
 
@@ -454,6 +455,96 @@ func (s *Server) handleCreateVariant(w http.ResponseWriter, r *http.Request) {
 
 	if err := writeJSON(w, http.StatusCreated, newGameDetail(game)); err != nil {
 		loggerFrom(r.Context()).Error("Failed to write create variant response", "error", err)
+	}
+}
+
+type parseGameRequest struct {
+	Text string `json:"text"`
+}
+
+const maxParseText = 50000
+
+type parsedMaterial struct {
+	Name                   string  `json:"name"`
+	QuantityBase           int     `json:"quantity_base"`
+	QuantityPerParticipant int     `json:"quantity_per_participant"`
+	Optional               bool    `json:"optional"`
+	MaterialID             *string `json:"material_id"`
+}
+
+type parsedBlock struct {
+	Type    string `json:"type"`
+	Content string `json:"content"`
+}
+
+type parseGameResponse struct {
+	Title           string           `json:"title"`
+	Description     string           `json:"description"`
+	DurationMin     *int             `json:"duration_min"`
+	DurationMax     *int             `json:"duration_max"`
+	MinParticipants *int             `json:"min_participants"`
+	MaxParticipants *int             `json:"max_participants"`
+	Materials       []parsedMaterial `json:"materials"`
+	Blocks          []parsedBlock    `json:"blocks"`
+}
+
+func (s *Server) handleParseGame(w http.ResponseWriter, r *http.Request) {
+	var req parseGameRequest
+	if err := readJSON(w, r, &req); err != nil {
+		s.writeBadRequest(w, err.Error())
+		return
+	}
+
+	switch {
+	case strings.TrimSpace(req.Text) == "":
+		s.writeUnprocessable(w, "text is required")
+		return
+
+	case utf8.RuneCountInString(req.Text) > maxParseText:
+		s.writeUnprocessable(w, fmt.Sprintf("text must not be longer than %d characters", maxParseText))
+		return
+	}
+
+	existing, err := store.ListMaterials(r.Context(), s.pool)
+	if err != nil {
+		s.writeStoreError(w, r, err)
+		return
+	}
+
+	known := make([]parse.KnownMaterial, 0, len(existing))
+	for _, m := range existing {
+		known = append(known, parse.KnownMaterial{ID: m.ID, Name: m.Name})
+	}
+
+	proposal := parse.Text(req.Text)
+
+	body := parseGameResponse{
+		Title:           proposal.Title,
+		Description:     proposal.Description,
+		DurationMin:     proposal.DurationMin,
+		DurationMax:     proposal.DurationMax,
+		MinParticipants: proposal.MinParticipants,
+		MaxParticipants: proposal.MaxParticipants,
+		Materials:       make([]parsedMaterial, 0, len(proposal.Materials)),
+		Blocks:          make([]parsedBlock, 0, len(proposal.Blocks)),
+	}
+
+	for _, m := range proposal.Materials {
+		body.Materials = append(body.Materials, parsedMaterial{
+			Name:                   m.Name,
+			QuantityBase:           m.QuantityBase,
+			QuantityPerParticipant: m.QuantityPerParticipant,
+			Optional:               m.Optional,
+			MaterialID:             parse.MatchMaterial(m.Name, known),
+		})
+	}
+
+	for _, b := range proposal.Blocks {
+		body.Blocks = append(body.Blocks, parsedBlock{Type: b.Type, Content: b.Content})
+	}
+
+	if err := writeJSON(w, http.StatusOK, body); err != nil {
+		loggerFrom(r.Context()).Error("Failed to write parse game response", "error", err)
 	}
 }
 
