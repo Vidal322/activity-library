@@ -12,7 +12,12 @@ function RequireMember({ children }: { children: React.ReactNode }) {
   if (session.isPending) return null
   if (session.isError) return <p className="error-text">Não foi possível ligar ao servidor.</p>
   if (!session.data) return <Navigate to="/entrar" replace state={{ from: location }} />
-  if (session.data.role === 'outsider') return <NotAMemberPage />
+  if (session.data.role === 'outsider')
+    return (
+      <Shell>
+        <NotAMemberPage />
+      </Shell>
+    )
   return <>{children}</>
 }
 

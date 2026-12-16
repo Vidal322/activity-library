@@ -28,7 +28,9 @@ function useFilters(): [GameFilters, URLSearchParams, (next: URLSearchParams) =>
   const [params, setParams] = useSearchParams()
   const filters = useMemo<GameFilters>(() => {
     const query = params.get('q')?.trim() || undefined
-    const sort = sortFromUrl[params.get('ordem') ?? ''] ?? (query ? 'relevance' : 'newest')
+    const fromUrl = sortFromUrl[params.get('ordem') ?? '']
+    const sort =
+      fromUrl && (fromUrl !== 'relevance' || query) ? fromUrl : query ? 'relevance' : 'newest'
     return {
       query,
       categories: params.getAll('categoria'),
@@ -90,7 +92,9 @@ function NumberFilter({
   onCommit: (value: number | undefined) => void
 }) {
   const [draft, setDraft] = useState(value ? String(value) : '')
-  useEffect(() => setDraft(value ? String(value) : ''), [value])
+  useEffect(() => {
+    setDraft(value ? String(value) : '')
+  }, [value])
 
   function commit() {
     const n = positiveInt(draft)
@@ -119,7 +123,9 @@ function NumberFilter({
 export function LibraryPage() {
   const [filters, params, setParams] = useFilters()
   const [queryDraft, setQueryDraft] = useState(filters.query ?? '')
-  useEffect(() => setQueryDraft(filters.query ?? ''), [filters.query])
+  useEffect(() => {
+    setQueryDraft(filters.query ?? '')
+  }, [filters.query])
 
   const categories = useQuery({
     queryKey: ['categories'],
@@ -140,6 +146,11 @@ export function LibraryPage() {
   })
 
   const list = games.data?.pages.flatMap((p) => p.games).filter((g) => !g.original_id) ?? []
+
+  const { hasNextPage, isFetchingNextPage, fetchNextPage, isSuccess } = games
+  useEffect(() => {
+    if (isSuccess && list.length === 0 && hasNextPage && !isFetchingNextPage) fetchNextPage()
+  }, [isSuccess, list.length, hasNextPage, isFetchingNextPage, fetchNextPage])
 
   const names = useMemo(() => {
     const map = new Map<string, string>()
@@ -312,7 +323,7 @@ export function LibraryPage() {
           </p>
         )}
 
-        {games.isSuccess && list.length === 0 && (
+        {games.isSuccess && list.length === 0 && !games.hasNextPage && (
           <div className="empty">
             <h2>Nenhum jogo encaixa nestes filtros</h2>
             <p>Tira um ou dois filtros, ou procura por outra palavra.</p>

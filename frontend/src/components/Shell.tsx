@@ -4,13 +4,14 @@ import { api } from '../api'
 import { useSession } from '../session'
 import './Shell.css'
 
-export function Shell() {
+export function Shell({ children }: { children?: React.ReactNode }) {
   const session = useSession()
   const queryClient = useQueryClient()
   const navigate = useNavigate()
 
   async function logout() {
     await api.logout().catch(() => undefined)
+    queryClient.clear()
     queryClient.setQueryData(['me'], null)
     navigate('/entrar')
   }
@@ -32,9 +33,7 @@ export function Shell() {
           </button>
         </div>
       </header>
-      <main className="shell-main">
-        <Outlet />
-      </main>
+      <main className="shell-main">{children ?? <Outlet />}</main>
     </div>
   )
 }
