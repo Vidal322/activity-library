@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"log/slog"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -20,7 +21,7 @@ var envKeys = []string{
 	"ADDR",
 	"DB_DSN", "DB_MAX_CONNS", "DB_MIN_CONNS",
 	"SESSION_TTL", "SESSION_COOKIE_SECURE",
-	"INVITATION_TTL", "APP_BASE_URL",
+	"INVITATION_TTL", "APP_BASE_URL", "CORS_ALLOWED_ORIGINS",
 	"MAIL_TRANSPORT", "MAIL_HOST", "MAIL_PORT", "MAIL_USERNAME",
 	"MAIL_PASSWORD", "MAIL_FROM", "MAIL_TIMEOUT",
 	// The unprefixed spellings the prefix tests set. They are listed so that
@@ -312,5 +313,61 @@ func TestMailConfigLogValueDoesNotLeakPassword(t *testing.T) {
 		if !strings.Contains(output, want) {
 			t.Errorf("log output = %s, want it to contain %s", output, want)
 		}
+	}
+}
+
+func TestLoadConfigCORSDefaultsToViteDevServer(t *testing.T) {
+	setEnv(t, map[string]string{"DB_DSN": testDSN})
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if !slices.Equal(cfg.CORS.AllowedOrigins, []string{"http://localhost:5173"}) {
+		t.Errorf("AllowedOrigins = %v", cfg.CORS.AllowedOrigins)
+	}
+}
+
+func TestLoadConfigCORSReadsCommaSeparatedOrigins(t *testing.T) {
+	setEnv(t, map[string]string{
+		"DB_DSN":               testDSN,
+		"CORS_ALLOWED_ORIGINS": "http://localhost:5173,https://app.example.com",
+	})
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	want := []string{"http://localhost:5173", "https://app.example.com"}
+	if !slices.Equal(cfg.CORS.AllowedOrigins, want) {
+		t.Errorf("AllowedOrigins = %v, want %v", cfg.CORS.AllowedOrigins, want)
+	}
+}
+
+func TestLoadConfigCORSRejectsWildcard(t *testing.T) {
+	setEnv(t, map[string]string{"DB_DSN": testDSN, "CORS_ALLOWED_ORIGINS": "*"})
+
+	_, err := Load()
+	if err == nil || !strings.Contains(err.Error(), "CORS_ALLOWED_ORIGINS") {
+		t.Fatalf("Load() error = %v, want one naming CORS_ALLOWED_ORIGINS", err)
+	}
+}
+
+func TestLoadConfigCORSRejectsMalformedOrigins(t *testing.T) {
+	for _, value := range []string{
+		"http://localhost:5173/",
+		"localhost:5173",
+		"ftp://localhost:5173",
+		"https://app.example.com/path",
+		"http://localhost:5173, https://app.example.com",
+	} {
+		t.Run(value, func(t *testing.T) {
+			setEnv(t, map[string]string{"DB_DSN": testDSN, "CORS_ALLOWED_ORIGINS": value})
+
+			_, err := Load()
+			if err == nil || !strings.Contains(err.Error(), "CORS_ALLOWED_ORIGINS") {
+				t.Fatalf("Load() error = %v, want one naming CORS_ALLOWED_ORIGINS", err)
+			}
+		})
 	}
 }

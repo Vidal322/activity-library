@@ -20,6 +20,7 @@ func (s *Server) routes() http.Handler {
 	r.Use(middleware.ClientIPFromRemoteAddr)
 	r.Use(middleware.Logger)
 	r.Use(middleware.Recoverer)
+	r.Use(s.cors)
 
 	r.Use(middleware.Timeout(handlerTimeout))
 
