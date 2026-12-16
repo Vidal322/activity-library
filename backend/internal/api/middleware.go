@@ -13,6 +13,7 @@ type ctxKey int
 
 const (
 	userIDKey ctxKey = iota
+	loggerKey
 )
 
 func (s *Server) requireAuth(next http.Handler) http.Handler {
