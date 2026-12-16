@@ -3,6 +3,7 @@ import { useSession } from './session'
 import { Shell } from './components/Shell'
 import { LoginPage } from './pages/LoginPage'
 import { LibraryPage } from './pages/LibraryPage'
+import { GamePage } from './pages/GamePage'
 import { NotAMemberPage } from './pages/NotAMemberPage'
 
 function RequireMember({ children }: { children: React.ReactNode }) {
@@ -33,6 +34,7 @@ export function App() {
         }
       >
         <Route index element={<LibraryPage />} />
+        <Route path="jogos/:id" element={<GamePage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

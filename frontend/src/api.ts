@@ -80,6 +80,50 @@ export interface Location {
   name: string
 }
 
+export interface GameSpine {
+  min_participants: number | null
+  max_participants: number | null
+  duration_min: number | null
+  duration_max: number | null
+}
+
+export interface GameCategory {
+  id: string
+  name: string
+  description: string
+  active: boolean
+  display_order: number
+  family_id: string
+  family_name: string
+}
+
+export interface GameMaterial {
+  id: string
+  name: string
+  description: string
+  quantity_base: number
+  quantity_per_participant: number
+  optional: boolean
+}
+
+export type BlockType =
+  'paragraph' | 'heading' | 'steps' | 'bullet_points' | 'note' | 'table' | 'image'
+
+export interface GameBlock {
+  id: string
+  type: BlockType
+  content: string
+  position: number
+}
+
+export interface GameDetail extends GameSummary {
+  own: GameSpine
+  categories: GameCategory[]
+  locations: Location[]
+  materials: GameMaterial[]
+  blocks: GameBlock[]
+}
+
 export type SortOrder = 'relevance' | 'newest' | 'title' | 'duration'
 
 export interface GameFilters {
@@ -112,6 +156,7 @@ export const api = {
   logout: () => request<void>('/auth/logout', { method: 'POST' }),
   games: (filters: GameFilters, cursor?: string) =>
     request<GamePage>(`/games?${filtersToParams(filters, cursor)}`),
+  game: (id: string) => request<GameDetail>(`/games/${id}`),
   categories: () => request<{ families: CategoryFamily[] }>('/categories'),
   locations: () => request<{ locations: Location[] }>('/locations'),
 }
