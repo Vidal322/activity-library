@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/base64"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -329,5 +330,119 @@ func TestHandleGamesListRejectsMalformedSort(t *testing.T) {
 			}
 			assertErrorMessage(t, raw, want)
 		})
+	}
+}
+
+func searchOrderFor(sort string) []string {
+	switch sort {
+	case "title":
+		return []string{testGamePublishedOlder, testGamePublishedThird, testGamePublishedNewer}
+	case "duration":
+		return []string{testGamePublishedNewer, testGamePublishedOlder, testGamePublishedThird}
+	}
+	return []string{testGamePublishedNewer, testGamePublishedThird, testGamePublishedOlder}
+}
+
+func TestHandleGamesListSearchWithoutSortKeepsRelevance(t *testing.T) {
+	srv, pool := newAuthedTestServer(t)
+	seedSearchFixture(t, testContext(t), pool)
+
+	want := []string{testGamePublishedNewer, testGamePublishedThird, testGamePublishedOlder}
+
+	assertGameIDs(t, getGamesFiltered(t, srv.URL, "query=balão"), want...)
+	assertIDs(t, pageGames(t, srv.URL, "query=balão", 1), want...)
+
+	first := getGamesFiltered(t, srv.URL, "query=balão&limit=1")
+	if first.NextCursor == nil {
+		t.Fatal("the first page carried no cursor")
+	}
+
+	decoded, err := base64.RawURLEncoding.DecodeString(*first.NextCursor)
+	if err != nil {
+		t.Fatalf("could not decode the cursor: %v", err)
+	}
+	if !strings.HasPrefix(string(decoded), "o|") {
+		t.Errorf("cursor = %q, want an offset cursor", decoded)
+	}
+}
+
+func TestHandleGamesListSearchWithSortOrdersMatchesByKey(t *testing.T) {
+	srv, pool := newAuthedTestServer(t)
+	seedSearchFixture(t, testContext(t), pool)
+
+	for _, sort := range sortKinds {
+		assertGameIDs(t, getGamesFiltered(t, srv.URL, "query=balão&sort="+sort),
+			searchOrderFor(sort)...)
+	}
+}
+
+func TestHandleGamesListSearchWithSortPagesEveryMatchOnce(t *testing.T) {
+	srv, pool := newAuthedTestServer(t)
+	seedSearchFixture(t, testContext(t), pool)
+
+	for _, sort := range sortKinds {
+		for _, limit := range []int{1, 2} {
+			t.Run(sort+"/limit"+strconv.Itoa(limit), func(t *testing.T) {
+				assertIDs(t,
+					pageGames(t, srv.URL, "query=balão&sort="+sort, limit),
+					searchOrderFor(sort)...)
+			})
+		}
+	}
+}
+
+func TestHandleGamesListSearchWithSortComposesWithFilters(t *testing.T) {
+	srv, pool := newAuthedTestServer(t)
+	seedSearchFixture(t, testContext(t), pool)
+
+	assertGameIDs(t,
+		getGamesFiltered(t, srv.URL, "query=balão&sort=title&category="+testCategoryActive),
+		testGamePublishedOlder, testGamePublishedNewer)
+}
+
+func TestHandleGamesListSearchSortCursorsDoNotCross(t *testing.T) {
+	srv, pool := newAuthedTestServer(t)
+	seedSearchFixture(t, testContext(t), pool)
+
+	const want = "cursor: is not a cursor this endpoint issued"
+
+	t.Run("offset cursor under a sort", func(t *testing.T) {
+		body := getGamesFiltered(t, srv.URL, "query=balão&limit=1")
+		if body.NextCursor == nil {
+			t.Fatal("the first page carried no cursor")
+		}
+
+		status, _, raw := getGamesRaw(t, srv.URL,
+			"cursor="+url.QueryEscape(*body.NextCursor)+"&query=balão&sort=title")
+		if status != http.StatusBadRequest {
+			t.Fatalf("status = %d, want %d (body %s)", status, http.StatusBadRequest, raw)
+		}
+		assertErrorMessage(t, raw, want)
+	})
+
+	t.Run("keyset cursor under relevance", func(t *testing.T) {
+		body := getGamesFiltered(t, srv.URL, "query=balão&sort=title&limit=1")
+		if body.NextCursor == nil {
+			t.Fatal("the first page carried no cursor")
+		}
+
+		status, _, raw := getGamesRaw(t, srv.URL,
+			"cursor="+url.QueryEscape(*body.NextCursor)+"&query=balão")
+		if status != http.StatusBadRequest {
+			t.Fatalf("status = %d, want %d (body %s)", status, http.StatusBadRequest, raw)
+		}
+		assertErrorMessage(t, raw, want)
+	})
+}
+
+func TestHandleGamesListSearchWithSortMatchesNothing(t *testing.T) {
+	srv, pool := newAuthedTestServer(t)
+	seedSearchFixture(t, testContext(t), pool)
+
+	body := getGamesFiltered(t, srv.URL, "query=trampolim&sort=title")
+
+	assertGameIDs(t, body)
+	if body.NextCursor != nil {
+		t.Errorf("next_cursor = %q, want null", *body.NextCursor)
 	}
 }
