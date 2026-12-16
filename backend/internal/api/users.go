@@ -1,17 +1,15 @@
 package api
 
 import (
-	"fmt"
 	"log/slog"
 	"net/http"
-	"net/mail"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Vidal322/activity-library/internal/account"
 	"github.com/Vidal322/activity-library/internal/auth"
 	"github.com/Vidal322/activity-library/internal/store"
 )
@@ -67,36 +65,14 @@ type createUserRequest struct {
 }
 
 const (
-	maxName     = 100
-	maxEmail    = 254
-	minPassword = 8
-	maxPassword = 1024
+	maxName     = account.MaxName
+	maxEmail    = account.MaxEmail
+	minPassword = account.MinPassword
+	maxPassword = account.MaxPassword
 )
 
 func (req createUserRequest) validate() string {
-	switch {
-	case req.Name == "", req.Email == "", req.Password == "":
-		return "name, email and password are required"
-
-	case utf8.RuneCountInString(req.Name) > maxName:
-		return fmt.Sprintf("name must not be longer than %d characters", maxName)
-
-	case len(req.Email) > maxEmail:
-		return fmt.Sprintf("email must not be longer than %d characters", maxEmail)
-
-	case utf8.RuneCountInString(req.Password) < minPassword:
-		return fmt.Sprintf("password must be at least %d characters", minPassword)
-
-	case len(req.Password) > maxPassword:
-		return fmt.Sprintf("password must not be longer than %d characters", maxPassword)
-	}
-
-	addr, err := mail.ParseAddress(req.Email)
-	if err != nil || addr.Address != req.Email {
-		return "email is not a valid address"
-	}
-
-	return ""
+	return account.ValidateSignup(req.Name, req.Email, req.Password)
 }
 
 func (s *Server) handleCreateUser(w http.ResponseWriter, r *http.Request) {
