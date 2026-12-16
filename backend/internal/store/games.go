@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"time"
 
@@ -47,6 +48,14 @@ type GameAuthor struct {
 	Name string  `db:"name"`
 	Img  *string `db:"img"`
 }
+
+type GameSort string
+
+const (
+	SortNewest   GameSort = "newest"
+	SortTitle    GameSort = "title"
+	SortDuration GameSort = "duration"
+)
 
 type GameFilter struct {
 	CategoryIDs  []string
@@ -114,12 +123,74 @@ const gameVisibility = `
 	  (g.publish_state = 'published'
 	   OR ` + gameAuthorship + `)`
 
-const listGamesQuery = gameColumns + gameSource + `
-	WHERE` + gameVisibility + gameFilters + `
-	  AND (@cursor_created_at::timestamptz IS NULL
-	       OR (g.created_at, g.id) < (@cursor_created_at::timestamptz, @cursor_id::uuid))
-	ORDER BY g.created_at DESC, g.id DESC
-	LIMIT @limit`
+const gameSearchMatch = `
+	  AND (@q::text IS NULL OR EXISTS (
+	        SELECT 1 FROM game_search gs
+	        WHERE gs.game_id = g.id
+	          AND gs.document @@ websearch_to_tsquery('pt_unaccent', @q)))`
+
+type gameKeyset struct {
+	after, order string
+}
+
+var gameKeysets = map[GameSort]gameKeyset{
+	SortNewest: {
+		after: `(g.created_at, g.id) < (@cursor_created_at::timestamptz, @cursor_id::uuid)`,
+		order: `g.created_at DESC, g.id DESC`,
+	},
+	SortTitle: {
+		after: `(g.title COLLATE "pt-PT-x-icu" > @cursor_title::text COLLATE "pt-PT-x-icu"
+	            OR (g.title COLLATE "pt-PT-x-icu" = @cursor_title::text COLLATE "pt-PT-x-icu"
+	                AND g.id > @cursor_id::uuid))`,
+		order: `g.title COLLATE "pt-PT-x-icu", g.id`,
+	},
+	SortDuration: {
+		after: `CASE WHEN @cursor_duration::int IS NULL
+	            THEN s.duration_min IS NULL AND g.id > @cursor_id::uuid
+	            ELSE s.duration_min IS NULL
+	                 OR s.duration_min > @cursor_duration
+	                 OR (s.duration_min = @cursor_duration AND g.id > @cursor_id::uuid)
+	       END`,
+		order: `s.duration_min ASC NULLS LAST, g.id`,
+	},
+}
+
+func listGamesQuery(k gameKeyset) string {
+	return gameColumns + gameSource + "\n\tWHERE" + gameVisibility + gameFilters + gameSearchMatch +
+		"\n\t  AND (@cursor_id::uuid IS NULL OR " + k.after + ")" +
+		"\n\tORDER BY " + k.order +
+		"\n\tLIMIT @limit"
+}
+
+func keysetArgs(sort GameSort, c *GameCursor) map[string]any {
+	args := map[string]any{"cursor_id": (*string)(nil)}
+	if c != nil {
+		args["cursor_id"] = &c.ID
+	}
+
+	switch sort {
+	case SortNewest:
+		var at *time.Time
+		if c != nil {
+			at = &c.CreatedAt
+		}
+		args["cursor_created_at"] = at
+	case SortTitle:
+		var title *string
+		if c != nil {
+			title = &c.Title
+		}
+		args["cursor_title"] = title
+	case SortDuration:
+		var d *int32
+		if c != nil {
+			d = c.DurationMin
+		}
+		args["cursor_duration"] = d
+	}
+
+	return args
+}
 
 const gameAuthorsQuery = `
 	SELECT ga.game_id, u.id, u.name, u.img
@@ -187,8 +258,11 @@ func attachAuthors(ctx context.Context, pool *pgxpool.Pool, games []Game) error 
 
 // GameCursor is the position of the last row a page returned
 type GameCursor struct {
-	CreatedAt time.Time
-	ID        string
+	Sort        GameSort
+	CreatedAt   time.Time
+	Title       string
+	DurationMin *int32
+	ID          string
 }
 
 const (
@@ -203,6 +277,8 @@ const (
 type GamePage struct {
 	Limit  int32
 	Cursor *GameCursor
+	Sort   GameSort
+	Query  *string
 }
 
 // GameList is one page. Next is nil on the last page
@@ -211,8 +287,8 @@ type GameList struct {
 	Next  *GameCursor
 }
 
-// ListGames returns one page of the published games the filter admits, newest
-// first. Drafts are invisible to this query.
+// ListGames returns one page of the published games the filter admits, in the
+// order page.Sort names, newest first by default. Drafts are invisible to this query.
 func ListGames(
 	ctx context.Context,
 	pool *pgxpool.Pool,
@@ -232,22 +308,26 @@ func ListGames(
 		limit = MaxGameLimit
 	}
 
-	var cursorCreatedAt *time.Time
-	var cursorID *string
-	if page.Cursor != nil {
-		cursorCreatedAt = &page.Cursor.CreatedAt
-		cursorID = &page.Cursor.ID
+	sort := page.Sort
+	if sort == "" {
+		sort = SortNewest
+	}
+	k, ok := gameKeysets[sort]
+	if !ok {
+		return GameList{}, fmt.Errorf("unknown game sort %q", sort)
 	}
 
 	// One row past the page, and dropped below: it answers whether a further
 	// page exists without a second count of the whole filtered set.
 	args := filter.namedArgs()
-	args["cursor_created_at"] = cursorCreatedAt
-	args["cursor_id"] = cursorID
+	for name, value := range keysetArgs(sort, page.Cursor) {
+		args[name] = value
+	}
+	args["q"] = page.Query
 	args["limit"] = limit + 1
 	args["viewer_id"] = userID
 
-	rows, err := pool.Query(ctx, listGamesQuery, args)
+	rows, err := pool.Query(ctx, listGamesQuery(k), args)
 	if err != nil {
 		return GameList{}, classify(err)
 	}
@@ -261,7 +341,13 @@ func ListGames(
 	if int32(len(games)) > limit {
 		games = games[:limit]
 		last := games[len(games)-1]
-		next = &GameCursor{CreatedAt: last.CreatedAt, ID: last.ID}
+		next = &GameCursor{
+			Sort:        sort,
+			CreatedAt:   last.CreatedAt,
+			Title:       last.Title,
+			DurationMin: last.DurationMin,
+			ID:          last.ID,
+		}
 	}
 
 	// After the page is trimmed, so the probe row past the end costs nothing.
