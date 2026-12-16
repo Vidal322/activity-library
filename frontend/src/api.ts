@@ -1,0 +1,117 @@
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message)
+  }
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const headers = new Headers(init.headers)
+  if (init.body !== undefined) headers.set('Content-Type', 'application/json')
+
+  const res = await fetch(`/api/v1${path}`, { ...init, headers, credentials: 'same-origin' })
+  if (res.status === 204) return undefined as T
+
+  const data: unknown = await res.json().catch(() => null)
+  if (!res.ok) {
+    const message =
+      data && typeof data === 'object' && 'error' in data && typeof data.error === 'string'
+        ? data.error
+        : `HTTP ${res.status}`
+    throw new ApiError(res.status, message)
+  }
+  return data as T
+}
+
+export type Role = 'outsider' | 'member' | 'admin'
+
+export interface User {
+  id: string
+  name: string
+  img: string | null
+  role: Role
+  active: boolean
+}
+
+export interface Author {
+  id: string
+  name: string
+  img: string | null
+}
+
+export interface GameSummary {
+  id: string
+  title: string
+  description: string
+  image: string | null
+  min_participants: number | null
+  max_participants: number | null
+  duration_min: number | null
+  duration_max: number | null
+  no_materials: boolean
+  publish_state: 'draft' | 'published'
+  original_id: string | null
+  authors: Author[]
+}
+
+export interface GamePage {
+  games: GameSummary[]
+  next_cursor: string | null
+}
+
+export interface Category {
+  id: string
+  name: string
+  description: string
+  display_order: number
+}
+
+export interface CategoryFamily {
+  id: string
+  name: string
+  display_order: number
+  categories: Category[]
+}
+
+export interface Location {
+  id: string
+  name: string
+}
+
+export type SortOrder = 'relevance' | 'newest' | 'title' | 'duration'
+
+export interface GameFilters {
+  query?: string
+  categories: string[]
+  locations: string[]
+  participants?: number
+  duration?: number
+  sort: SortOrder
+}
+
+function filtersToParams(filters: GameFilters, cursor?: string): URLSearchParams {
+  const params = new URLSearchParams()
+  if (filters.query) params.set('query', filters.query)
+  filters.categories.forEach((id) => params.append('category', id))
+  filters.locations.forEach((id) => params.append('location', id))
+  if (filters.participants) params.set('participants', String(filters.participants))
+  if (filters.duration) params.set('duration', String(filters.duration))
+  if (filters.sort === 'title' || filters.sort === 'duration') params.set('sort', filters.sort)
+  if (filters.sort === 'newest' && filters.query) params.set('sort', 'newest')
+  params.set('limit', '24')
+  if (cursor) params.set('cursor', cursor)
+  return params
+}
+
+export const api = {
+  me: () => request<User>('/auth/me'),
+  login: (email: string, password: string) =>
+    request<User>('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }),
+  logout: () => request<void>('/auth/logout', { method: 'POST' }),
+  games: (filters: GameFilters, cursor?: string) =>
+    request<GamePage>(`/games?${filtersToParams(filters, cursor)}`),
+  categories: () => request<{ families: CategoryFamily[] }>('/categories'),
+  locations: () => request<{ locations: Location[] }>('/locations'),
+}

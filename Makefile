@@ -45,6 +45,14 @@ DB_NETWORK  ?= $(shell docker inspect $$($(COMPOSE) ps -q postgres 2>/dev/null) 
 run: ## Run the API locally
 	$(GO) run -C $(BACKEND) $(PKG)
 
+.PHONY: web
+web: ## Run the frontend dev server on :5173, proxying /api to the API on :8080
+	npm --prefix frontend run dev
+
+.PHONY: web-build
+web-build: ## Typecheck and build the frontend into frontend/dist
+	npm --prefix frontend run build
+
 .PHONY: build
 build: ## Build the API binary into backend/bin
 	$(GO) build -C $(BACKEND) -trimpath -ldflags='$(LDFLAGS)' -o bin/api $(PKG)
