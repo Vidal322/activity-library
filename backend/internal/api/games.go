@@ -457,6 +457,34 @@ func (s *Server) handleCreateVariant(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+func (s *Server) handleDuplicateGame(w http.ResponseWriter, r *http.Request) {
+	userID, ok := userIDFromContext(r.Context())
+	if !ok {
+		s.writeUnauthorized(w, msgNotAuthenticated)
+		return
+	}
+
+	gameID := chi.URLParam(r, "id")
+
+	var parsed pgtype.UUID
+	if err := parsed.Scan(gameID); err != nil {
+		s.writeBadRequest(w, "malformed game id")
+		return
+	}
+
+	game, err := store.DuplicateGame(r.Context(), s.pool, gameID, userID)
+	if err != nil {
+		s.writeStoreError(w, r, err)
+		return
+	}
+
+	w.Header().Set("Location", apiPrefix+"/games/"+game.ID)
+
+	if err := writeJSON(w, http.StatusCreated, newGameDetail(game)); err != nil {
+		loggerFrom(r.Context()).Error("Failed to write duplicate game response", "error", err)
+	}
+}
+
 type editGameRequest struct {
 	Title           optional.Value[string] `json:"title"`
 	Description     optional.Value[string] `json:"description"`

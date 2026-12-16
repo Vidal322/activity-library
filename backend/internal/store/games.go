@@ -1381,3 +1381,58 @@ func UnpublishGame(
 ) (GameDetail, error) {
 	return setPublishState(ctx, pool, gameID, userID, "draft")
 }
+
+const duplicateGameQuery = `
+	INSERT INTO games (
+		title, description, image,
+		min_participants, max_participants, duration_min, duration_max,
+		no_materials, publish_state)
+	SELECT g.title || ' (cópia)', g.description, g.image,
+	       s.min_participants, s.max_participants, s.duration_min, s.duration_max,
+	       g.no_materials, 'draft'
+	` + gameSource + `
+	WHERE g.id = @game_id
+	  AND` + gameVisibility + `
+	RETURNING id`
+
+var duplicateGameCopyQueries = []string{
+	`INSERT INTO game_categories (game_id, category_id)
+	 SELECT $2, category_id FROM game_categories WHERE game_id = $1`,
+	`INSERT INTO game_locations (game_id, location_id)
+	 SELECT $2, location_id FROM game_locations WHERE game_id = $1`,
+	`INSERT INTO game_materials (game_id, material_id, quantity_base, quantity_per_participant, optional)
+	 SELECT $2, material_id, quantity_base, quantity_per_participant, optional
+	 FROM game_materials WHERE game_id = $1`,
+	`INSERT INTO blocks (game_id, type, content, position)
+	 SELECT $2, type, content, position FROM blocks WHERE game_id = $1`,
+}
+
+func DuplicateGame(
+	ctx context.Context,
+	pool *pgxpool.Pool,
+	gameID string,
+	authorID string,
+) (GameDetail, error) {
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return GameDetail{}, classify(err)
+	}
+	defer tx.Rollback(ctx)
+
+	var copyID string
+	err = tx.QueryRow(ctx, duplicateGameQuery, pgx.StrictNamedArgs{
+		"game_id":   gameID,
+		"viewer_id": authorID,
+	}).Scan(&copyID)
+	if err != nil {
+		return GameDetail{}, classify(err)
+	}
+
+	for _, query := range duplicateGameCopyQueries {
+		if _, err := tx.Exec(ctx, query, gameID, copyID); err != nil {
+			return GameDetail{}, classify(err)
+		}
+	}
+
+	return creditAuthor(ctx, pool, tx, copyID, authorID)
+}
