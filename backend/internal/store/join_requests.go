@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -20,7 +21,11 @@ type JoinRequest struct {
 
 const createJoinRequestQuery = `
 	INSERT INTO join_requests (requester, message)
-	VALUES (@requester, @message)
+	SELECT @requester, @message
+	WHERE EXISTS (
+		SELECT 1 FROM users
+		WHERE id = @requester AND role = 'outsider'
+	)
 	RETURNING id, requester, message, state, decided_by, created_at, decided_at
 `
 
@@ -39,6 +44,9 @@ func CreateJoinRequest(
 	}
 
 	joinReq, err := pgx.CollectExactlyOneRow(rows, pgx.RowToStructByName[JoinRequest])
+	if errors.Is(err, pgx.ErrNoRows) {
+		return JoinRequest{}, notAnOutsider(ctx, pool, requesterID)
+	}
 	if err != nil {
 		return JoinRequest{}, classify(err)
 	}
@@ -77,6 +85,21 @@ func ListPendingJoinRequests(
 	}
 
 	return reqs, nil
+}
+
+const userExistsQuery = `
+	SELECT EXISTS (SELECT 1 FROM users WHERE id = $1)
+`
+
+func notAnOutsider(ctx context.Context, pool *pgxpool.Pool, userID string) error {
+	var exists bool
+	if err := pool.QueryRow(ctx, userExistsQuery, userID).Scan(&exists); err != nil {
+		return classify(err)
+	}
+	if !exists {
+		return constraintErr("join_requests_requester_fkey", ErrInvalid)
+	}
+	return constraintErr("join_requests_requester_not_outsider", ErrConflict)
 }
 
 const decideJoinRequestQuery = `

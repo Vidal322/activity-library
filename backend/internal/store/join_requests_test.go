@@ -309,11 +309,15 @@ func TestAcceptJoinRequestNeverDemotesTheRequester(t *testing.T) {
 	pool, ctx := usersTest(t)
 
 	admin := insertUser(t, pool, ctx, "Ana Marques", "ana@example.test", "admin", nil)
-	other := insertUser(t, pool, ctx, "Eva Lopes", "eva@example.test", "admin", nil)
+	other := insertUser(t, pool, ctx, "Eva Lopes", "eva@example.test", "outsider", nil)
 
 	created, err := store.CreateJoinRequest(ctx, pool, other, "")
 	if err != nil {
 		t.Fatalf("could not create a join request: %v", err)
+	}
+
+	if _, err := pool.Exec(ctx, `UPDATE users SET role = 'admin' WHERE id = $1`, other); err != nil {
+		t.Fatalf("could not promote the requester: %v", err)
 	}
 
 	if _, err := store.AcceptJoinRequest(ctx, pool, created.ID, admin); err != nil {
@@ -425,5 +429,32 @@ func TestRejectJoinRequestRefusesAnUnknownRequest(t *testing.T) {
 	_, err := store.RejectJoinRequest(ctx, pool, "10000000-0000-7000-8000-0000000000aa", admin)
 	if !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("error = %v, want %v", err, store.ErrNotFound)
+	}
+}
+
+func TestCreateJoinRequestRefusesMembersAndAdmins(t *testing.T) {
+	pool, ctx := usersTest(t)
+
+	member := insertUser(t, pool, ctx, "Ana Marques", "ana@example.test", "member", nil)
+	admin := insertUser(t, pool, ctx, "Bruno Costa", "bruno@example.test", "admin", nil)
+
+	for name, id := range map[string]string{"member": member, "admin": admin} {
+		_, err := store.CreateJoinRequest(ctx, pool, id, "Posso entrar?")
+		if !errors.Is(err, store.ErrConflict) {
+			t.Errorf("%s: error = %v, want store.ErrConflict", name, err)
+			continue
+		}
+		var ce *store.ConstraintError
+		if !errors.As(err, &ce) || ce.Constraint != "join_requests_requester_not_outsider" {
+			t.Errorf("%s: error = %v, want it raised by join_requests_requester_not_outsider", name, err)
+		}
+	}
+
+	var n int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM join_requests`).Scan(&n); err != nil {
+		t.Fatalf("could not count join requests: %v", err)
+	}
+	if n != 0 {
+		t.Errorf("join_requests holds %d rows, want none", n)
 	}
 }
