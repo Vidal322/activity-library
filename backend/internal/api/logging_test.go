@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -14,6 +15,10 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Vidal322/activity-library/internal/mail"
+	"github.com/Vidal322/activity-library/internal/testutil"
 )
 
 type syncBuffer struct {
@@ -202,5 +207,134 @@ func TestLogRequestsPutsATaggedLoggerInTheContext(t *testing.T) {
 		if got := findLine(t, lines, msg)["request_id"]; got != "req-ctx" {
 			t.Errorf("%q request_id = %v, want req-ctx", msg, got)
 		}
+	}
+}
+
+func newLoggedTestServer(t *testing.T) (*httptest.Server, *pgxpool.Pool, *syncBuffer) {
+	t.Helper()
+
+	pool := testutil.RequirePool(t)
+	testutil.Truncate(t, pool)
+
+	buf := &syncBuffer{}
+	s := NewServer(testConfig(), pool, mail.NewRecorder(false))
+	s.logger = slog.New(slog.NewJSONHandler(buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
+
+	srv := httptest.NewServer(s.routes())
+	t.Cleanup(srv.Close)
+
+	return srv, pool, buf
+}
+
+const unloggablePassword = "a-password-that-must-not-be-logged"
+
+func loginWithUnreadableHash(t *testing.T, requestID string) (*syncBuffer, []byte, int) {
+	t.Helper()
+
+	srv, pool, buf := newLoggedTestServer(t)
+	seedSession(t, pool)
+
+	req, err := http.NewRequest(http.MethodPost, srv.URL+"/v1/auth/login",
+		strings.NewReader(loginBody(sessionUserEmail, unloggablePassword)))
+	if err != nil {
+		t.Fatalf("could not build request: %v", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	if requestID != "" {
+		req.Header.Set("X-Request-Id", requestID)
+	}
+
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("login request failed: %v", err)
+	}
+	defer resp.Body.Close()
+
+	raw, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatalf("could not read the response body: %v", err)
+	}
+
+	return buf, raw, resp.StatusCode
+}
+
+func TestHandlerLogLineSharesTheCompletionLinesRequestID(t *testing.T) {
+	buf, raw, status := loginWithUnreadableHash(t, "req-46")
+
+	if status != http.StatusInternalServerError {
+		t.Fatalf("status = %d, want 500", status)
+	}
+	assertErrorMessage(t, raw, msgInternalError)
+
+	lines := waitForLine(t, buf, "Request completed")
+	handler := findLine(t, lines, "Stored password hash is unreadable")
+	completed := findLine(t, lines, "Request completed")
+
+	if handler["level"] != "ERROR" {
+		t.Errorf("handler level = %v, want ERROR", handler["level"])
+	}
+	if _, ok := handler["user_id"]; !ok {
+		t.Error("handler line has no user_id")
+	}
+	if handler["request_id"] != "req-46" {
+		t.Errorf("handler request_id = %v, want req-46", handler["request_id"])
+	}
+	if completed["request_id"] != handler["request_id"] {
+		t.Errorf("request ids differ: %v vs %v", completed["request_id"], handler["request_id"])
+	}
+	if completed["status"] != float64(http.StatusInternalServerError) {
+		t.Errorf("status = %v, want 500", completed["status"])
+	}
+	if completed["level"] != "ERROR" {
+		t.Errorf("level = %v, want ERROR", completed["level"])
+	}
+	if completed["method"] != "POST" {
+		t.Errorf("method = %v, want POST", completed["method"])
+	}
+	if completed["path"] != "/v1/auth/login" {
+		t.Errorf("path = %v, want /v1/auth/login", completed["path"])
+	}
+	if strings.Contains(buf.String(), unloggablePassword) {
+		t.Error("the password leaked into the log")
+	}
+}
+
+func TestGeneratedRequestIDReachesHandlerLogs(t *testing.T) {
+	buf, _, _ := loginWithUnreadableHash(t, "")
+
+	lines := waitForLine(t, buf, "Request completed")
+	handler := findLine(t, lines, "Stored password hash is unreadable")
+	completed := findLine(t, lines, "Request completed")
+
+	id, ok := handler["request_id"].(string)
+	if !ok || id == "" {
+		t.Fatalf("handler request_id = %v, want a non-empty string", handler["request_id"])
+	}
+	if completed["request_id"] != id {
+		t.Errorf("completion request_id = %v, want %v", completed["request_id"], id)
+	}
+}
+
+func TestUnauthenticatedRequestLogsAWarning(t *testing.T) {
+	srv, _, buf := newLoggedTestServer(t)
+
+	resp, err := http.Get(srv.URL + "/v1/auth/me")
+	if err != nil {
+		t.Fatalf("request failed: %v", err)
+	}
+	resp.Body.Close()
+
+	completed := findLine(t, waitForLine(t, buf, "Request completed"), "Request completed")
+	if completed["status"] != float64(http.StatusUnauthorized) {
+		t.Errorf("status = %v, want 401", completed["status"])
+	}
+	if completed["level"] != "WARN" {
+		t.Errorf("level = %v, want WARN", completed["level"])
+	}
+	if completed["path"] != "/v1/auth/me" {
+		t.Errorf("path = %v, want /v1/auth/me", completed["path"])
+	}
+	if id, _ := completed["request_id"].(string); id == "" {
+		t.Error("request_id is empty")
 	}
 }
