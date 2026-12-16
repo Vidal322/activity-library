@@ -1,7 +1,6 @@
 package api
 
 import (
-	"log/slog"
 	"net/http"
 
 	"github.com/Vidal322/activity-library/internal/store"
@@ -54,12 +53,12 @@ func newCategoriesResponse(families []store.CategoryFamily) categoriesResponse {
 func (s *Server) handleCategoriesList(w http.ResponseWriter, r *http.Request) {
 	families, err := store.ListCategories(r.Context(), s.pool)
 	if err != nil {
-		s.writeStoreError(w, err)
+		s.writeStoreError(w, r, err)
 		return
 	}
 
 	if err := writeJSON(w, http.StatusOK, newCategoriesResponse(families)); err != nil {
-		slog.Error("Failed to write categories list response", "error", err)
+		loggerFrom(r.Context()).Error("Failed to write categories list response", "error", err)
 	}
 }
 
@@ -85,12 +84,12 @@ func newLocationsResponse(locations []store.Location) locationsResponse {
 func (s *Server) handleLocationsList(w http.ResponseWriter, r *http.Request) {
 	locations, err := store.ListLocations(r.Context(), s.pool)
 	if err != nil {
-		s.writeStoreError(w, err)
+		s.writeStoreError(w, r, err)
 		return
 	}
 
 	if err := writeJSON(w, http.StatusOK, newLocationsResponse(locations)); err != nil {
-		slog.Error("Failed to write locations list response", "error", err)
+		loggerFrom(r.Context()).Error("Failed to write locations list response", "error", err)
 	}
 }
 
@@ -115,11 +114,11 @@ func newMaterialsResponse(materials []store.Material) materialsResponse {
 func (s *Server) handleMaterialsList(w http.ResponseWriter, r *http.Request) {
 	materials, err := store.ListMaterials(r.Context(), s.pool)
 	if err != nil {
-		s.writeStoreError(w, err)
+		s.writeStoreError(w, r, err)
 		return
 	}
 
 	if err := writeJSON(w, http.StatusOK, newMaterialsResponse(materials)); err != nil {
-		slog.Error("Failed to write materials list response", "error", err)
+		loggerFrom(r.Context()).Error("Failed to write materials list response", "error", err)
 	}
 }

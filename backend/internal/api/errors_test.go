@@ -188,7 +188,7 @@ func TestWriteStoreErrorWritesJSON(t *testing.T) {
 	rec := httptest.NewRecorder()
 
 	s := &Server{}
-	s.writeStoreError(rec, &store.ConstraintError{
+	s.writeStoreError(rec, httptest.NewRequest(http.MethodGet, "/", nil), &store.ConstraintError{
 		Constraint: "users_email_key",
 		Sentinel:   store.ErrConflict,
 	})
@@ -221,7 +221,7 @@ func TestWriteStoreErrorHidesInternalDetail(t *testing.T) {
 	rec := httptest.NewRecorder()
 
 	s := &Server{}
-	s.writeStoreError(rec, errors.New("dial tcp 10.0.0.5:5432: connection refused"))
+	s.writeStoreError(rec, httptest.NewRequest(http.MethodGet, "/", nil), errors.New("dial tcp 10.0.0.5:5432: connection refused"))
 
 	res := rec.Result()
 	defer res.Body.Close()

@@ -3,7 +3,6 @@ package api
 import (
 	"context"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -56,7 +55,7 @@ func newJoinRequestDetail(joinReq store.JoinRequest) joinRequestDetail {
 func (s *Server) handleCreateJoinRequest(w http.ResponseWriter, r *http.Request) {
 	requesterID, ok := userIDFromContext(r.Context())
 	if !ok {
-		s.writeInternalError(w, "no user on an authenticated route", "path", r.URL.Path)
+		s.writeInternalError(w, r, "no user on an authenticated route", "path", r.URL.Path)
 		return
 	}
 
@@ -77,13 +76,13 @@ func (s *Server) handleCreateJoinRequest(w http.ResponseWriter, r *http.Request)
 
 	joinReq, err := store.CreateJoinRequest(r.Context(), s.pool, requesterID, req.Message)
 	if err != nil {
-		s.writeStoreError(w, err)
+		s.writeStoreError(w, r, err)
 		return
 	}
 
 	err = writeJSON(w, http.StatusCreated, newJoinRequestDetail(joinReq))
 	if err != nil {
-		slog.Error("Could not write join request created response", "error", err)
+		loggerFrom(r.Context()).Error("Could not write join request created response", "error", err)
 	}
 }
 
@@ -114,13 +113,13 @@ func newPendingJoinRequestsResponse(reqs []store.PendingJoinRequest) pendingJoin
 func (s *Server) handleListPendingJoinRequests(w http.ResponseWriter, r *http.Request) {
 	joinReqs, err := store.ListPendingJoinRequests(r.Context(), s.pool)
 	if err != nil {
-		s.writeStoreError(w, err)
+		s.writeStoreError(w, r, err)
 		return
 	}
 
 	err = writeJSON(w, http.StatusOK, newPendingJoinRequestsResponse(joinReqs))
 	if err != nil {
-		slog.Error("Could not write pending join requests response", "error", err)
+		loggerFrom(r.Context()).Error("Could not write pending join requests response", "error", err)
 	}
 }
 
@@ -135,7 +134,7 @@ func (s *Server) handleDecideJoinRequest(decide decideJoinRequestFunc) http.Hand
 	return func(w http.ResponseWriter, r *http.Request) {
 		decidedBy, ok := userIDFromContext(r.Context())
 		if !ok {
-			s.writeInternalError(w, "no user on an authenticated route", "path", r.URL.Path)
+			s.writeInternalError(w, r, "no user on an authenticated route", "path", r.URL.Path)
 			return
 		}
 
@@ -148,13 +147,13 @@ func (s *Server) handleDecideJoinRequest(decide decideJoinRequestFunc) http.Hand
 
 		joinReq, err := decide(r.Context(), s.pool, joinRequestID, decidedBy)
 		if err != nil {
-			s.writeStoreError(w, err)
+			s.writeStoreError(w, r, err)
 			return
 		}
 
 		err = writeJSON(w, http.StatusOK, newJoinRequestDetail(joinReq))
 		if err != nil {
-			slog.Error("Could not write join request decided response", "error", err)
+			loggerFrom(r.Context()).Error("Could not write join request decided response", "error", err)
 		}
 	}
 }

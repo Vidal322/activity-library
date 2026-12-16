@@ -1,7 +1,6 @@
 package api
 
 import (
-	"log/slog"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
@@ -21,13 +20,13 @@ func (s *Server) handleRemoveMember(w http.ResponseWriter, r *http.Request) {
 
 	user, err := store.RemoveMember(r.Context(), s.pool, memberID)
 	if err != nil {
-		s.writeStoreError(w, err)
+		s.writeStoreError(w, r, err)
 		return
 	}
 
 	err = writeJSON(w, http.StatusOK, newUserDetail(user))
 	if err != nil {
-		slog.Error("Failed to write remove member response", "error", err)
+		loggerFrom(r.Context()).Error("Failed to write remove member response", "error", err)
 	}
 }
 
@@ -52,13 +51,13 @@ func (s *Server) handleSetMemberRole(w http.ResponseWriter, r *http.Request) {
 
 	user, err := store.SetMemberRole(r.Context(), s.pool, memberID, req.Role)
 	if err != nil {
-		s.writeStoreError(w, err)
+		s.writeStoreError(w, r, err)
 		return
 	}
 
 	err = writeJSON(w, http.StatusOK, newUserDetail(user))
 	if err != nil {
-		slog.Error("Failed to write set member role response", "error", err)
+		loggerFrom(r.Context()).Error("Failed to write set member role response", "error", err)
 	}
 }
 
@@ -82,12 +81,12 @@ func newMemberList(users []store.User) memberList {
 func (s *Server) handleListMembers(w http.ResponseWriter, r *http.Request) {
 	users, err := store.ListMembers(r.Context(), s.pool)
 	if err != nil {
-		s.writeStoreError(w, err)
+		s.writeStoreError(w, r, err)
 		return
 	}
 
 	err = writeJSON(w, http.StatusOK, newMemberList(users))
 	if err != nil {
-		slog.Error("Failed to write member list response", "error", err)
+		loggerFrom(r.Context()).Error("Failed to write member list response", "error", err)
 	}
 }

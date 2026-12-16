@@ -13,6 +13,7 @@ type ctxKey int
 
 const (
 	userIDKey ctxKey = iota
+	loggerKey
 )
 
 func (s *Server) requireAuth(next http.Handler) http.Handler {
@@ -32,7 +33,7 @@ func (s *Server) requireAuth(next http.Handler) http.Handler {
 				s.writeUnauthorized(w, msgNotAuthenticated)
 				return
 			}
-			s.writeStoreError(w, err)
+			s.writeStoreError(w, r, err)
 			return
 		}
 
@@ -47,6 +48,7 @@ func (s *Server) requireMembership(next http.Handler) http.Handler {
 		if !ok {
 			s.writeInternalError(
 				w,
+				r,
 				"requireMembership without requireAuth",
 				"path",
 				r.URL.Path,
@@ -55,7 +57,7 @@ func (s *Server) requireMembership(next http.Handler) http.Handler {
 		}
 		user, err := store.GetUserByID(r.Context(), s.pool, userID)
 		if err != nil {
-			s.writeStoreError(w, err)
+			s.writeStoreError(w, r, err)
 			return
 		}
 		if !user.Active {
@@ -77,13 +79,13 @@ func (s *Server) requireAdmin(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		userID, ok := userIDFromContext(r.Context())
 		if !ok {
-			s.writeInternalError(w, "requireAdmin without requireAuth", "path", r.URL.Path)
+			s.writeInternalError(w, r, "requireAdmin without requireAuth", "path", r.URL.Path)
 			return
 		}
 
 		user, err := store.GetUserByID(r.Context(), s.pool, userID)
 		if err != nil {
-			s.writeStoreError(w, err)
+			s.writeStoreError(w, r, err)
 			return
 		}
 

@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"log/slog"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
@@ -18,7 +17,7 @@ func (s *Server) routes() http.Handler {
 
 	r.Use(middleware.RequestID)
 	r.Use(middleware.ClientIPFromRemoteAddr)
-	r.Use(middleware.Logger)
+	r.Use(s.logRequests)
 	r.Use(middleware.Recoverer)
 	r.Use(s.cors)
 
@@ -96,7 +95,7 @@ func (s *Server) handleReadiness(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 
 	if err := s.pool.Ping(ctx); err != nil {
-		slog.Error("Readiness check failed", "error", err)
+		loggerFrom(r.Context()).Error("Readiness check failed", "error", err)
 		http.Error(w, "database unavailable", http.StatusServiceUnavailable)
 		return
 	}

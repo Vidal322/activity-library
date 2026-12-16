@@ -3,7 +3,6 @@ package api
 import (
 	"errors"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -56,7 +55,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 			s.writeUnauthorized(w, msgInvalidCredentials)
 			return
 		}
-		s.writeStoreError(w, err)
+		s.writeStoreError(w, r, err)
 		return
 	}
 
@@ -64,6 +63,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.writeInternalError(
 			w,
+			r,
 			"Stored password hash is unreadable",
 			"user_id",
 			user.ID,
@@ -80,7 +80,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 
 	token, err := auth.NewToken()
 	if err != nil {
-		s.writeInternalError(w, "Could not generate a session token", "error", err)
+		s.writeInternalError(w, r, "Could not generate a session token", "error", err)
 		return
 	}
 
@@ -93,7 +93,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		expiresAt,
 	)
 	if err != nil {
-		s.writeStoreError(w, err)
+		s.writeStoreError(w, r, err)
 		return
 	}
 
@@ -101,7 +101,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	newUserDetails := newUserDetail(user)
 	err = writeJSON(w, http.StatusOK, newUserDetails)
 	if err != nil {
-		slog.Error("Failed to write session created response", "error", err)
+		loggerFrom(r.Context()).Error("Failed to write session created response", "error", err)
 		return
 	}
 }
@@ -121,7 +121,7 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 			s.writeUnauthorized(w, msgNotAuthenticated)
 			return
 		}
-		s.writeStoreError(w, err)
+		s.writeStoreError(w, r, err)
 		return
 	}
 
@@ -132,7 +132,7 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 	userID, ok := userIDFromContext(r.Context())
 	if !ok {
-		s.writeInternalError(w, "no user on an authenticated route", "path", r.URL.Path)
+		s.writeInternalError(w, r, "no user on an authenticated route", "path", r.URL.Path)
 		return
 	}
 
@@ -143,7 +143,7 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 			s.writeUnauthorized(w, msgNotAuthenticated)
 			return
 		}
-		s.writeStoreError(w, err)
+		s.writeStoreError(w, r, err)
 		return
 	}
 
@@ -155,7 +155,7 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 
 	err = writeJSON(w, http.StatusOK, newUserDetail(user))
 	if err != nil {
-		slog.Error("could not write handleMe response", "error", err)
+		loggerFrom(r.Context()).Error("could not write handleMe response", "error", err)
 		return
 	}
 }
@@ -186,7 +186,7 @@ func (req changePasswordRequest) validate() string {
 func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 	userID, ok := userIDFromContext(r.Context())
 	if !ok {
-		s.writeInternalError(w, "no user on an authenticated route", "path", r.URL.Path)
+		s.writeInternalError(w, r, "no user on an authenticated route", "path", r.URL.Path)
 		return
 	}
 
@@ -208,7 +208,7 @@ func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 			s.writeUnauthorized(w, msgNotAuthenticated)
 			return
 		}
-		s.writeStoreError(w, err)
+		s.writeStoreError(w, r, err)
 		return
 	}
 	if !user.Active {
@@ -219,7 +219,7 @@ func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 
 	matches, err := auth.Verify(req.CurrentPassword, user.PassHash)
 	if err != nil {
-		s.writeInternalError(w, "Stored password hash is unreadable", "user_id", user.ID, "error", err)
+		s.writeInternalError(w, r, "Stored password hash is unreadable", "user_id", user.ID, "error", err)
 		return
 	}
 	if !matches {
@@ -229,7 +229,7 @@ func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 
 	hash, err := auth.Hash(req.NewPassword)
 	if err != nil {
-		s.writeInternalError(w, "Could not hash a password", "error", err)
+		s.writeInternalError(w, r, "Could not hash a password", "error", err)
 		return
 	}
 
@@ -239,7 +239,7 @@ func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 			s.writeUnauthorized(w, msgNotAuthenticated)
 			return
 		}
-		s.writeStoreError(w, err)
+		s.writeStoreError(w, r, err)
 		return
 	}
 

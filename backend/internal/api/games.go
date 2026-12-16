@@ -2,7 +2,6 @@ package api
 
 import (
 	"fmt"
-	"log/slog"
 	"net/http"
 	"slices"
 	"strings"
@@ -238,7 +237,7 @@ func (s *Server) handleGamesList(w http.ResponseWriter, r *http.Request) {
 
 		found, err := store.SearchGames(r.Context(), s.pool, *q, filter, limit, offset, userID)
 		if err != nil {
-			s.writeStoreError(w, err)
+			s.writeStoreError(w, r, err)
 			return
 		}
 
@@ -257,7 +256,7 @@ func (s *Server) handleGamesList(w http.ResponseWriter, r *http.Request) {
 		page, err := store.ListGames(r.Context(), s.pool, filter,
 			store.GamePage{Limit: limit, Cursor: cursor}, userID)
 		if err != nil {
-			s.writeStoreError(w, err)
+			s.writeStoreError(w, r, err)
 			return
 		}
 
@@ -276,7 +275,7 @@ func (s *Server) handleGamesList(w http.ResponseWriter, r *http.Request) {
 	body := gamesListResponse{Games: summaries, NextCursor: nextCursor}
 
 	if err := writeJSON(w, http.StatusOK, body); err != nil {
-		slog.Error("Failed to write games list response", "error", err)
+		loggerFrom(r.Context()).Error("Failed to write games list response", "error", err)
 	}
 }
 
@@ -294,12 +293,12 @@ func (s *Server) handleGetGame(w http.ResponseWriter, r *http.Request) {
 
 	game, err := store.GetGameByID(r.Context(), s.pool, gameID, userID)
 	if err != nil {
-		s.writeStoreError(w, err)
+		s.writeStoreError(w, r, err)
 		return
 	}
 
 	if err := writeJSON(w, http.StatusOK, newGameDetail(game)); err != nil {
-		slog.Error("Failed to write get game response", "error", err)
+		loggerFrom(r.Context()).Error("Failed to write get game response", "error", err)
 	}
 }
 
@@ -364,14 +363,14 @@ func (s *Server) handleCreateDraft(w http.ResponseWriter, r *http.Request) {
 
 	game, err := store.CreateDraft(r.Context(), s.pool, req.draft(), userID)
 	if err != nil {
-		s.writeStoreError(w, err)
+		s.writeStoreError(w, r, err)
 		return
 	}
 
 	w.Header().Set("Location", apiPrefix+"/games/"+game.ID)
 
 	if err := writeJSON(w, http.StatusCreated, newGameDetail(game)); err != nil {
-		slog.Error("Failed to write create draft response", "error", err)
+		loggerFrom(r.Context()).Error("Failed to write create draft response", "error", err)
 	}
 }
 
@@ -406,14 +405,14 @@ func (s *Server) handleCreateVariant(w http.ResponseWriter, r *http.Request) {
 
 	game, err := store.CreateVariant(r.Context(), s.pool, originalID, req.draft(), userID)
 	if err != nil {
-		s.writeStoreError(w, err)
+		s.writeStoreError(w, r, err)
 		return
 	}
 
 	w.Header().Set("Location", apiPrefix+"/games/"+game.ID)
 
 	if err := writeJSON(w, http.StatusCreated, newGameDetail(game)); err != nil {
-		slog.Error("Failed to write create variant response", "error", err)
+		loggerFrom(r.Context()).Error("Failed to write create variant response", "error", err)
 	}
 }
 
@@ -494,7 +493,7 @@ func (s *Server) handleEditGame(w http.ResponseWriter, r *http.Request) {
 
 	err := store.AuthorizeGameWrite(r.Context(), s.pool, gameID, userID)
 	if err != nil {
-		s.writeStoreError(w, err)
+		s.writeStoreError(w, r, err)
 		return
 	}
 
@@ -513,12 +512,12 @@ func (s *Server) handleEditGame(w http.ResponseWriter, r *http.Request) {
 
 	game, err := store.EditGame(r.Context(), s.pool, gameID, req.edit(), userID)
 	if err != nil {
-		s.writeStoreError(w, err)
+		s.writeStoreError(w, r, err)
 		return
 	}
 
 	if err := writeJSON(w, http.StatusOK, newGameDetail(game)); err != nil {
-		slog.Error("Failed to write edit game response", "error", err)
+		loggerFrom(r.Context()).Error("Failed to write edit game response", "error", err)
 	}
 }
 
@@ -597,7 +596,7 @@ func (s *Server) handleEditGameBlocks(w http.ResponseWriter, r *http.Request) {
 
 	err := store.AuthorizeGameWrite(r.Context(), s.pool, gameID, userID)
 	if err != nil {
-		s.writeStoreError(w, err)
+		s.writeStoreError(w, r, err)
 		return
 	}
 
@@ -614,12 +613,12 @@ func (s *Server) handleEditGameBlocks(w http.ResponseWriter, r *http.Request) {
 
 	game, err := store.EditGameBlocks(r.Context(), s.pool, gameID, req.blocks(), userID)
 	if err != nil {
-		s.writeStoreError(w, err)
+		s.writeStoreError(w, r, err)
 		return
 	}
 
 	if err := writeJSON(w, http.StatusOK, newGameDetail(game)); err != nil {
-		slog.Error("Failed to write edit game blocks response", "error", err)
+		loggerFrom(r.Context()).Error("Failed to write edit game blocks response", "error", err)
 	}
 }
 
@@ -676,7 +675,7 @@ func (s *Server) handleEditGameCategories(w http.ResponseWriter, r *http.Request
 
 	err := store.AuthorizeGameWrite(r.Context(), s.pool, gameID, userID)
 	if err != nil {
-		s.writeStoreError(w, err)
+		s.writeStoreError(w, r, err)
 		return
 	}
 
@@ -694,12 +693,12 @@ func (s *Server) handleEditGameCategories(w http.ResponseWriter, r *http.Request
 	game, err := store.EditGameCategories(
 		r.Context(), s.pool, gameID, req.categoryIDs(), userID)
 	if err != nil {
-		s.writeStoreError(w, err)
+		s.writeStoreError(w, r, err)
 		return
 	}
 
 	if err := writeJSON(w, http.StatusOK, newGameDetail(game)); err != nil {
-		slog.Error("Failed to write edit game categories response", "error", err)
+		loggerFrom(r.Context()).Error("Failed to write edit game categories response", "error", err)
 	}
 }
 
@@ -738,7 +737,7 @@ func (s *Server) handleEditGameLocations(w http.ResponseWriter, r *http.Request)
 
 	err := store.AuthorizeGameWrite(r.Context(), s.pool, gameID, userID)
 	if err != nil {
-		s.writeStoreError(w, err)
+		s.writeStoreError(w, r, err)
 		return
 	}
 
@@ -756,12 +755,12 @@ func (s *Server) handleEditGameLocations(w http.ResponseWriter, r *http.Request)
 	game, err := store.EditGameLocations(
 		r.Context(), s.pool, gameID, req.locationIDs(), userID)
 	if err != nil {
-		s.writeStoreError(w, err)
+		s.writeStoreError(w, r, err)
 		return
 	}
 
 	if err := writeJSON(w, http.StatusOK, newGameDetail(game)); err != nil {
-		slog.Error("Failed to write edit game locations response", "error", err)
+		loggerFrom(r.Context()).Error("Failed to write edit game locations response", "error", err)
 	}
 }
 
@@ -842,7 +841,7 @@ func (s *Server) handleEditGameMaterials(w http.ResponseWriter, r *http.Request)
 
 	err := store.AuthorizeGameWrite(r.Context(), s.pool, gameID, userID)
 	if err != nil {
-		s.writeStoreError(w, err)
+		s.writeStoreError(w, r, err)
 		return
 	}
 
@@ -860,12 +859,12 @@ func (s *Server) handleEditGameMaterials(w http.ResponseWriter, r *http.Request)
 	game, err := store.EditGameMaterials(
 		r.Context(), s.pool, gameID, req.materials(), userID)
 	if err != nil {
-		s.writeStoreError(w, err)
+		s.writeStoreError(w, r, err)
 		return
 	}
 
 	if err := writeJSON(w, http.StatusOK, newGameDetail(game)); err != nil {
-		slog.Error("Failed to write edit game materials response", "error", err)
+		loggerFrom(r.Context()).Error("Failed to write edit game materials response", "error", err)
 	}
 }
 
@@ -897,13 +896,13 @@ func (s *Server) handlePublishGame(w http.ResponseWriter, r *http.Request) {
 
 	err := store.AuthorizeGameWrite(ctx, s.pool, gameID, userID)
 	if err != nil {
-		s.writeStoreError(w, err)
+		s.writeStoreError(w, r, err)
 		return
 	}
 
 	draft, err := store.GetGameByID(ctx, s.pool, gameID, userID)
 	if err != nil {
-		s.writeStoreError(w, err)
+		s.writeStoreError(w, r, err)
 		return
 	}
 
@@ -914,13 +913,13 @@ func (s *Server) handlePublishGame(w http.ResponseWriter, r *http.Request) {
 
 	game, err := store.PublishGame(ctx, s.pool, gameID, userID)
 	if err != nil {
-		s.writeStoreError(w, err)
+		s.writeStoreError(w, r, err)
 		return
 	}
 
 	err = writeJSON(w, http.StatusOK, newGameDetail(game))
 	if err != nil {
-		slog.Error("Failed to write publish game response", "error", err)
+		loggerFrom(r.Context()).Error("Failed to write publish game response", "error", err)
 	}
 }
 
@@ -937,18 +936,18 @@ func (s *Server) handleUnpublishGame(w http.ResponseWriter, r *http.Request) {
 
 	err := store.AuthorizeGameWrite(ctx, s.pool, gameID, userID)
 	if err != nil {
-		s.writeStoreError(w, err)
+		s.writeStoreError(w, r, err)
 		return
 	}
 
 	game, err := store.UnpublishGame(ctx, s.pool, gameID, userID)
 	if err != nil {
-		s.writeStoreError(w, err)
+		s.writeStoreError(w, r, err)
 		return
 	}
 
 	err = writeJSON(w, http.StatusOK, newGameDetail(game))
 	if err != nil {
-		slog.Error("Failed to write unpublish game response", "error", err)
+		loggerFrom(r.Context()).Error("Failed to write unpublish game response", "error", err)
 	}
 }

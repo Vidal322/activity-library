@@ -31,6 +31,7 @@ type Server struct {
 	config config.Config
 	pool   *pgxpool.Pool
 	mailer mail.Mailer
+	logger *slog.Logger
 }
 
 func NewServer(cfg config.Config, pool *pgxpool.Pool, mailer mail.Mailer) *Server {
@@ -38,6 +39,7 @@ func NewServer(cfg config.Config, pool *pgxpool.Pool, mailer mail.Mailer) *Serve
 		config: cfg,
 		pool:   pool,
 		mailer: mailer,
+		logger: slog.Default(),
 	}
 }
 

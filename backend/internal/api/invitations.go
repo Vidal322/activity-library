@@ -3,7 +3,6 @@ package api
 import (
 	"context"
 	"fmt"
-	"log/slog"
 	"net/http"
 	netmail "net/mail"
 	"net/url"
@@ -83,7 +82,7 @@ func (req createInvitationRequest) validate() string {
 func (s *Server) handleCreateInvitation(w http.ResponseWriter, r *http.Request) {
 	invitedBy, ok := userIDFromContext(r.Context())
 	if !ok {
-		s.writeInternalError(w, "no user on an authenticated route", "path", r.URL.Path)
+		s.writeInternalError(w, r, "no user on an authenticated route", "path", r.URL.Path)
 		return
 	}
 
@@ -104,7 +103,7 @@ func (s *Server) handleCreateInvitation(w http.ResponseWriter, r *http.Request) 
 
 	token, err := auth.NewToken()
 	if err != nil {
-		s.writeInternalError(w, "Could not generate an invitation token", "error", err)
+		s.writeInternalError(w, r, "Could not generate an invitation token", "error", err)
 		return
 	}
 
@@ -117,7 +116,7 @@ func (s *Server) handleCreateInvitation(w http.ResponseWriter, r *http.Request) 
 		time.Now().Add(s.config.Invitation.TTL),
 	)
 	if err != nil {
-		s.writeStoreError(w, err)
+		s.writeStoreError(w, r, err)
 		return
 	}
 
@@ -132,7 +131,7 @@ func (s *Server) handleCreateInvitation(w http.ResponseWriter, r *http.Request) 
 
 	err = writeJSON(w, http.StatusCreated, resp)
 	if err != nil {
-		slog.Error("Could not write invitation created response", "error", err)
+		loggerFrom(r.Context()).Error("Could not write invitation created response", "error", err)
 		return
 	}
 }
@@ -149,7 +148,7 @@ func (s *Server) sendInvitation(ctx context.Context, invitation store.Invitation
 		err = s.mailer.Send(ctx, msg)
 	}
 	if err != nil {
-		slog.ErrorContext(ctx, "Could not send invitation email", "invitation_id", invitation.ID, "error", err)
+		loggerFrom(ctx).Error("Could not send invitation email", "invitation_id", invitation.ID, "error", err)
 		return false
 	}
 
@@ -185,7 +184,7 @@ func (s *Server) handleLookupInvitation(w http.ResponseWriter, r *http.Request) 
 		auth.HashToken(req.Token),
 	)
 	if err != nil {
-		s.writeStoreError(w, err)
+		s.writeStoreError(w, r, err)
 		return
 	}
 
@@ -194,7 +193,7 @@ func (s *Server) handleLookupInvitation(w http.ResponseWriter, r *http.Request) 
 		ExpiresAt: invitation.ExpiresAt,
 	})
 	if err != nil {
-		slog.Error("Could not write invitation lookup response", "error", err)
+		loggerFrom(r.Context()).Error("Could not write invitation lookup response", "error", err)
 	}
 }
 
@@ -241,7 +240,7 @@ func (s *Server) handleAcceptInvitation(w http.ResponseWriter, r *http.Request) 
 
 	hash, err := auth.Hash(req.Password)
 	if err != nil {
-		s.writeInternalError(w, "Could not hash a password", "error", err)
+		s.writeInternalError(w, r, "Could not hash a password", "error", err)
 		return
 	}
 
@@ -254,7 +253,7 @@ func (s *Server) handleAcceptInvitation(w http.ResponseWriter, r *http.Request) 
 		req.Img,
 	)
 	if err != nil {
-		s.writeStoreError(w, err)
+		s.writeStoreError(w, r, err)
 		return
 	}
 
@@ -262,7 +261,7 @@ func (s *Server) handleAcceptInvitation(w http.ResponseWriter, r *http.Request) 
 
 	err = writeJSON(w, http.StatusCreated, newUserDetail(user))
 	if err != nil {
-		slog.Error("Could not write invitation accepted response", "error", err)
+		loggerFrom(r.Context()).Error("Could not write invitation accepted response", "error", err)
 	}
 }
 
@@ -276,19 +275,19 @@ func (s *Server) handleRevokeInvitation(w http.ResponseWriter, r *http.Request) 
 
 	userID, ok := userIDFromContext(r.Context())
 	if !ok {
-		s.writeInternalError(w, "no user on an authenticated route", "path", r.URL.Path)
+		s.writeInternalError(w, r, "no user on an authenticated route", "path", r.URL.Path)
 		return
 	}
 
 	inv, err := store.RevokeInvitation(r.Context(), s.pool, invitationID, userID)
 	if err != nil {
-		s.writeStoreError(w, err)
+		s.writeStoreError(w, r, err)
 		return
 	}
 
 	err = writeJSON(w, http.StatusOK, newInvitationDetail(inv))
 	if err != nil {
-		slog.Error("Could not write invitation revoked response", "error", err)
+		loggerFrom(r.Context()).Error("Could not write invitation revoked response", "error", err)
 	}
 }
 
@@ -303,13 +302,13 @@ func newInvitationsList(invitations []store.Invitation) invitationList {
 func (s *Server) handleListInvitations(w http.ResponseWriter, r *http.Request) {
 	invitations, err := store.ListOpenInvitations(r.Context(), s.pool)
 	if err != nil {
-		s.writeStoreError(w, err)
+		s.writeStoreError(w, r, err)
 		return
 	}
 	result := newInvitationsList(invitations)
 
 	err = writeJSON(w, http.StatusOK, result)
 	if err != nil {
-		slog.Error("Could not write list active invitations response", "error", err)
+		loggerFrom(r.Context()).Error("Could not write list active invitations response", "error", err)
 	}
 }
