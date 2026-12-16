@@ -3,7 +3,6 @@ package api
 import (
 	"errors"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -102,7 +101,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	newUserDetails := newUserDetail(user)
 	err = writeJSON(w, http.StatusOK, newUserDetails)
 	if err != nil {
-		slog.Error("Failed to write session created response", "error", err)
+		loggerFrom(r.Context()).Error("Failed to write session created response", "error", err)
 		return
 	}
 }
@@ -150,7 +149,7 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 
 	err = writeJSON(w, http.StatusOK, newUserDetail(user))
 	if err != nil {
-		slog.Error("could not write handleMe response", "error", err)
+		loggerFrom(r.Context()).Error("could not write handleMe response", "error", err)
 		return
 	}
 }

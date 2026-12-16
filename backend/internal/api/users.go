@@ -2,7 +2,6 @@ package api
 
 import (
 	"fmt"
-	"log/slog"
 	"net/http"
 	"net/mail"
 	"strings"
@@ -55,7 +54,7 @@ func (s *Server) handleGetUser(w http.ResponseWriter, r *http.Request) {
 
 	err = writeJSON(w, http.StatusOK, newUserDetail(user))
 	if err != nil {
-		slog.Error("Failed to write get user response", "error", err)
+		loggerFrom(r.Context()).Error("Failed to write get user response", "error", err)
 	}
 }
 
@@ -117,10 +116,10 @@ func (s *Server) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 
 	hash, err := auth.Hash(req.Password)
 	if err != nil {
-		slog.Error("Could not hash a password", "error", err)
+		loggerFrom(r.Context()).Error("Could not hash a password", "error", err)
 		err = writeErrorJSON(w, http.StatusInternalServerError, "internal server error")
 		if err != nil {
-			slog.Error("Failed to write create user response", "error", err)
+			loggerFrom(r.Context()).Error("Failed to write create user response", "error", err)
 		}
 		return
 	}
@@ -135,7 +134,7 @@ func (s *Server) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 
 	err = writeJSON(w, http.StatusCreated, newUserDetail(user))
 	if err != nil {
-		slog.Error("Failed to write create user response", "error", err)
+		loggerFrom(r.Context()).Error("Failed to write create user response", "error", err)
 		return
 	}
 }

@@ -1,7 +1,6 @@
 package api
 
 import (
-	"log/slog"
 	"net/http"
 
 	"github.com/Vidal322/activity-library/internal/store"
@@ -59,7 +58,7 @@ func (s *Server) handleCategoriesList(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := writeJSON(w, http.StatusOK, newCategoriesResponse(families)); err != nil {
-		slog.Error("Failed to write categories list response", "error", err)
+		loggerFrom(r.Context()).Error("Failed to write categories list response", "error", err)
 	}
 }
 
@@ -90,7 +89,7 @@ func (s *Server) handleLocationsList(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := writeJSON(w, http.StatusOK, newLocationsResponse(locations)); err != nil {
-		slog.Error("Failed to write locations list response", "error", err)
+		loggerFrom(r.Context()).Error("Failed to write locations list response", "error", err)
 	}
 }
 
@@ -120,6 +119,6 @@ func (s *Server) handleMaterialsList(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := writeJSON(w, http.StatusOK, newMaterialsResponse(materials)); err != nil {
-		slog.Error("Failed to write materials list response", "error", err)
+		loggerFrom(r.Context()).Error("Failed to write materials list response", "error", err)
 	}
 }

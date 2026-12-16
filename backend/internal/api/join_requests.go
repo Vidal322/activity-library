@@ -3,7 +3,6 @@ package api
 import (
 	"context"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -83,7 +82,7 @@ func (s *Server) handleCreateJoinRequest(w http.ResponseWriter, r *http.Request)
 
 	err = writeJSON(w, http.StatusCreated, newJoinRequestDetail(joinReq))
 	if err != nil {
-		slog.Error("Could not write join request created response", "error", err)
+		loggerFrom(r.Context()).Error("Could not write join request created response", "error", err)
 	}
 }
 
@@ -120,7 +119,7 @@ func (s *Server) handleListPendingJoinRequests(w http.ResponseWriter, r *http.Re
 
 	err = writeJSON(w, http.StatusOK, newPendingJoinRequestsResponse(joinReqs))
 	if err != nil {
-		slog.Error("Could not write pending join requests response", "error", err)
+		loggerFrom(r.Context()).Error("Could not write pending join requests response", "error", err)
 	}
 }
 
@@ -154,7 +153,7 @@ func (s *Server) handleDecideJoinRequest(decide decideJoinRequestFunc) http.Hand
 
 		err = writeJSON(w, http.StatusOK, newJoinRequestDetail(joinReq))
 		if err != nil {
-			slog.Error("Could not write join request decided response", "error", err)
+			loggerFrom(r.Context()).Error("Could not write join request decided response", "error", err)
 		}
 	}
 }
