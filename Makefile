@@ -118,6 +118,10 @@ seed: db-up ## Insert the development dataset (idempotent; local databases only)
 	@# without starting the API first.
 	$(GO) run -C $(BACKEND) ./cmd/seed
 
+.PHONY: bootstrap
+bootstrap: ## Create the first admin from BOOTSTRAP_ADMIN_* (no-op once any account exists)
+	$(GO) run -C $(BACKEND) ./cmd/bootstrap
+
 .PHONY: db-test-create
 db-test-create: db-up ## Create the test database and print the DB_TEST_DSN to export
 	@# The API's own migrations run against it from TestMain, so an empty

@@ -250,7 +250,7 @@ func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleDeleteAccount(w http.ResponseWriter, r *http.Request) {
 	userID, ok := userIDFromContext(r.Context())
 	if !ok {
-		s.writeInternalError(w, "no user on an authenticated route", "path", r.URL.Path)
+		s.writeInternalError(w, r, "no user on an authenticated route", "path", r.URL.Path)
 		return
 	}
 
@@ -260,7 +260,7 @@ func (s *Server) handleDeleteAccount(w http.ResponseWriter, r *http.Request) {
 			s.writeUnauthorized(w, msgNotAuthenticated)
 			return
 		}
-		s.writeStoreError(w, err)
+		s.writeStoreError(w, r, err)
 		return
 	}
 

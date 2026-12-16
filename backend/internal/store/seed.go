@@ -118,6 +118,6 @@ func Seed(ctx context.Context, pool *pgxpool.Pool) error {
 	return nil
 }
 
-// seedPassHash is a bcrypt hash of "password". Sample accounts need something
+// seedPassHash is an argon2id hash of "password". Sample accounts need something
 // that parses as a hash; nothing here should ever reach a real deployment.
-const seedPassHash = "$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy"
+const seedPassHash = "$argon2id$v=19$m=65536,t=3,p=4$hV/TvqMoFneQK2kMPG4/rA$no/TSaAAV9YQUdzOzLH4nf74woNeJC6pJrz1OkRle7I"
