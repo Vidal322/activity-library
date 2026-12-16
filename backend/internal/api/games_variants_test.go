@@ -356,3 +356,36 @@ func TestHandleCreateVariantLocationResolves(t *testing.T) {
 		t.Errorf("Location = %q, want %q", location, apiPrefix+"/games/"+got.ID)
 	}
 }
+
+func TestHandleCreateVariantRefusesHalfABand(t *testing.T) {
+	cases := []struct {
+		name string
+		body string
+		want string
+	}{
+		{"min_participants", `{"title": "Meia banda", "min_participants": 40}`, msgParticipantsBandWhole},
+		{"max_participants", `{"title": "Meia banda", "max_participants": 40}`, msgParticipantsBandWhole},
+		{"duration_min", `{"title": "Meia banda", "duration_min": 5}`, msgDurationBandWhole},
+		{"duration_max", `{"title": "Meia banda", "duration_max": 5}`, msgDurationBandWhole},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			srv, pool := newAuthedTestServer(t)
+			ctx := testContext(t)
+
+			seedOriginal(t, ctx, pool, "published")
+
+			status, raw, _ := postVariant(t, srv.URL, variantOriginalID, c.body)
+			if status != http.StatusUnprocessableEntity {
+				t.Fatalf("status = %d, want %d (body %s)",
+					status, http.StatusUnprocessableEntity, raw)
+			}
+			assertErrorMessage(t, raw, c.want)
+
+			if n := countGames(t, ctx, pool); n != 1 {
+				t.Fatalf("games = %d, want 1", n)
+			}
+		})
+	}
+}

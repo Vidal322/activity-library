@@ -114,6 +114,18 @@ func TestStoreErrorResponse(t *testing.T) {
 			wantMsg:    "minimum duration must not exceed maximum duration",
 		},
 		{
+			name:       "participants band set by half",
+			in:         &store.ConstraintError{Constraint: "games_participants_band_whole", Sentinel: store.ErrInvalid},
+			wantStatus: http.StatusUnprocessableEntity,
+			wantMsg:    "set both minimum and maximum participants, or neither",
+		},
+		{
+			name:       "duration band set by half",
+			in:         &store.ConstraintError{Constraint: "games_duration_band_whole", Sentinel: store.ErrInvalid},
+			wantStatus: http.StatusUnprocessableEntity,
+			wantMsg:    "set both minimum and maximum duration, or neither",
+		},
+		{
 			name:       "bare invalid uses the generic wording",
 			in:         store.ErrInvalid,
 			wantStatus: http.StatusUnprocessableEntity,

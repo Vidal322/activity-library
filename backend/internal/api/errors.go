@@ -54,6 +54,8 @@ var invalidMessages = map[string]string{
 	"games_duration_max_check":                    "maximum duration must be greater than zero",
 	"games_participants_range":                    "minimum participants must not exceed maximum participants",
 	"games_duration_range":                        "minimum duration must not exceed maximum duration",
+	"games_participants_band_whole":               "set both minimum and maximum participants, or neither",
+	"games_duration_band_whole":                   "set both minimum and maximum duration, or neither",
 	"games_non_variant_complete":                  "participants and duration are required unless the game is a variant",
 	"games_publish_state_check":                   "publish state must be draft or published",
 	"blocks_type_check":                           "unknown block type",

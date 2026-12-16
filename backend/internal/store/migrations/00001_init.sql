@@ -118,6 +118,10 @@ CREATE TABLE games (
 
     CONSTRAINT games_participants_range CHECK (min_participants <= max_participants),
     CONSTRAINT games_duration_range CHECK (duration_min <= duration_max),
+    CONSTRAINT games_participants_band_whole
+        CHECK ((min_participants IS NULL) = (max_participants IS NULL)),
+    CONSTRAINT games_duration_band_whole
+        CHECK ((duration_min IS NULL) = (duration_max IS NULL)),
     CONSTRAINT games_non_variant_complete CHECK (
         original_id IS NOT NULL
         OR (    min_participants IS NOT NULL

@@ -194,30 +194,121 @@ func TestHandleEditGameClearsImageOnNull(t *testing.T) {
 }
 
 // TestHandleEditGameClearsTheSpineOnNull is the second state on the four
-// columns that carry it, one field at a time. A variant is the subject because
+// columns that carry it, one band at a time. A variant is the subject because
 // it is the only kind of game the schema lets stand without them.
 func TestHandleEditGameClearsTheSpineOnNull(t *testing.T) {
-	fields := []struct {
-		name string
-		read func(gameDetail) *int32
+	cases := []struct {
+		name         string
+		body         string
+		participants bool
 	}{
-		{"min_participants", func(g gameDetail) *int32 { return g.Own.MinParticipants }},
-		{"max_participants", func(g gameDetail) *int32 { return g.Own.MaxParticipants }},
-		{"duration_min", func(g gameDetail) *int32 { return g.Own.DurationMin }},
-		{"duration_max", func(g gameDetail) *int32 { return g.Own.DurationMax }},
+		{"participants", `{"min_participants": null, "max_participants": null}`, true},
+		{"duration", `{"duration_min": null, "duration_max": null}`, false},
 	}
 
-	for _, f := range fields {
-		t.Run(f.name, func(t *testing.T) {
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
 			srv, pool := newAuthedTestServer(t)
 			ctx := testContext(t)
 
 			seedEditFixture(t, ctx, pool)
 			seedEditableVariant(t, ctx, pool)
 
-			got := editGame(t, srv.URL, testGameVariant, `{"`+f.name+`": null}`)
+			got := editGame(t, srv.URL, testGameVariant, c.body)
 
-			assertInt32Ptr(t, f.name, f.read(got), nil)
+			if c.participants {
+				assertInt32Ptr(t, "min_participants", got.Own.MinParticipants, nil)
+				assertInt32Ptr(t, "max_participants", got.Own.MaxParticipants, nil)
+				assertInt32Ptr(t, "duration_min", got.Own.DurationMin, ptr(int32(5)))
+				assertInt32Ptr(t, "duration_max", got.Own.DurationMax, ptr(int32(10)))
+				return
+			}
+			assertInt32Ptr(t, "duration_min", got.Own.DurationMin, nil)
+			assertInt32Ptr(t, "duration_max", got.Own.DurationMax, nil)
+			assertInt32Ptr(t, "min_participants", got.Own.MinParticipants, ptr(int32(6)))
+			assertInt32Ptr(t, "max_participants", got.Own.MaxParticipants, ptr(int32(30)))
+		})
+	}
+}
+
+const (
+	msgParticipantsBandWhole = "set both minimum and maximum participants, or neither"
+	msgDurationBandWhole     = "set both minimum and maximum duration, or neither"
+)
+
+func TestHandleEditGameRefusesToClearHalfABandOfAVariant(t *testing.T) {
+	cases := []struct {
+		field string
+		want  string
+	}{
+		{"min_participants", msgParticipantsBandWhole},
+		{"max_participants", msgParticipantsBandWhole},
+		{"duration_min", msgDurationBandWhole},
+		{"duration_max", msgDurationBandWhole},
+	}
+
+	for _, c := range cases {
+		t.Run(c.field, func(t *testing.T) {
+			srv, pool := newAuthedTestServer(t)
+			ctx := testContext(t)
+
+			seedEditFixture(t, ctx, pool)
+			seedEditableVariant(t, ctx, pool)
+
+			status, raw := patchGame(t, srv.URL, testGameVariant, `{"`+c.field+`": null}`)
+			if status != http.StatusUnprocessableEntity {
+				t.Fatalf("status = %d, want %d (body %s)",
+					status, http.StatusUnprocessableEntity, raw)
+			}
+			assertErrorMessage(t, raw, c.want)
+
+			var minP, maxP, durMin, durMax *int32
+			err := pool.QueryRow(ctx,
+				`SELECT min_participants, max_participants, duration_min, duration_max
+				 FROM games WHERE id = $1`, testGameVariant).
+				Scan(&minP, &maxP, &durMin, &durMax)
+			if err != nil {
+				t.Fatalf("could not read the variant back: %v", err)
+			}
+			assertInt32Ptr(t, "min_participants", minP, ptr(int32(6)))
+			assertInt32Ptr(t, "max_participants", maxP, ptr(int32(30)))
+			assertInt32Ptr(t, "duration_min", durMin, ptr(int32(5)))
+			assertInt32Ptr(t, "duration_max", durMax, ptr(int32(10)))
+		})
+	}
+}
+
+func TestHandleEditGameRefusesToStartHalfABandOnAVariant(t *testing.T) {
+	cases := []struct {
+		name string
+		body string
+		want string
+	}{
+		{"participants", `{"max_participants": 12}`, msgParticipantsBandWhole},
+		{"duration", `{"duration_min": 5}`, msgDurationBandWhole},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			srv, pool := newAuthedTestServer(t)
+			ctx := testContext(t)
+
+			seedEditFixture(t, ctx, pool)
+			insertGame(t, ctx, pool, testGame{
+				ID:           testGameVariant,
+				Title:        "Jogo do Lenço, sem números",
+				PublishState: "published",
+				OriginalID:   ptr(editableGame),
+				CreatedAt:    time.Date(2026, 1, 2, 12, 0, 0, 0, time.UTC),
+				Authors:      []string{testSessionUserID},
+			})
+
+			status, raw := patchGame(t, srv.URL, testGameVariant, c.body)
+			if status != http.StatusUnprocessableEntity {
+				t.Fatalf("status = %d, want %d (body %s)",
+					status, http.StatusUnprocessableEntity, raw)
+			}
+			assertErrorMessage(t, raw, c.want)
 		})
 	}
 }
