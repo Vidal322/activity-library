@@ -309,8 +309,8 @@ func TestAcceptInvitationForATakenAddressKeepsItOpen(t *testing.T) {
 	pool, ctx := usersTest(t)
 
 	admin := insertUser(t, pool, ctx, "Ana Marques", "ana@example.test", "admin", nil)
-	insertUser(t, pool, ctx, "Already Here", "taken@example.test", "member", nil)
 	newInvitation(t, pool, ctx, "taken@example.test", admin, "hash-taken")
+	insertUser(t, pool, ctx, "Already Here", "taken@example.test", "member", nil)
 
 	_, err := store.AcceptInvitation(ctx, pool, "hash-taken", "New Person", "not-a-real-hash", nil)
 	assertConstraint(t, err, store.ErrConflict, "users_email_key")
