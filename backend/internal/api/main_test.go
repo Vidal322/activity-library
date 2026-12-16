@@ -66,6 +66,7 @@ func newTestServer(t *testing.T) (*httptest.Server, *pgxpool.Pool) {
 func testConfig() config.Config {
 	return config.Config{
 		AppBaseURL: testAppBaseURL,
+		CORS:       config.CORSConfig{AllowedOrigins: []string{testAllowedOrigin}},
 		Session: config.SessionConfig{
 			TTL:          testSessionTTL,
 			CookieSecure: false,
@@ -77,6 +78,8 @@ func testConfig() config.Config {
 }
 
 const testAppBaseURL = "http://app.test"
+
+const testAllowedOrigin = "http://localhost:5173"
 
 // testMailers holds the recorder behind each running test server, keyed by its
 // URL, so a test that only has the URL can read what the server sent.
