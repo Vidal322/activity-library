@@ -310,6 +310,7 @@ function DeleteGame({ game }: { game: GameDetail }) {
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['games'] })
       queryClient.removeQueries({ queryKey: ['game', game.id] })
+      await queryClient.invalidateQueries({ queryKey: ['game'] })
       navigate('/')
     },
   })
