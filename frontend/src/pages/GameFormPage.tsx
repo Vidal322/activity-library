@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react'
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   api,
@@ -9,6 +9,8 @@ import {
   type MaterialInput,
   type ParsedGame,
 } from '../api'
+import { canEdit } from '../lib/rules'
+import { useSession } from '../session'
 import { describeError } from '../lib/errors'
 import { materialsToText, parseMaterialsText } from '../lib/materialsText'
 import './GameFormPage.css'
@@ -418,6 +420,7 @@ export function GameFormPage() {
   const location = useLocation()
   const proposal = (location.state as { proposal?: ParsedGame } | null)?.proposal
 
+  const session = useSession()
   const game = useQuery({
     queryKey: ['game', id],
     queryFn: () => api.game(id!),
@@ -433,6 +436,8 @@ export function GameFormPage() {
         </p>
       )
     if (!game.data) return null
+    if (!canEdit(game.data, session.data?.id))
+      return <Navigate to={`/jogos/${game.data.id}`} replace />
     return <GameForm key={game.data.id} initial={fromGame(game.data)} existingId={id} blocks={[]} />
   }
 
