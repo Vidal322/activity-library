@@ -225,3 +225,125 @@ func TestDeleteGameRemovesItsUploadsUnlessAnotherGameUsesThem(t *testing.T) {
 		t.Errorf("an image another game still uses was removed: %v", err)
 	}
 }
+
+func TestDeleteGameIgnoresImagesOutsideTheUploadDir(t *testing.T) {
+	baseURL, dir := newUploadServer(t, 1<<20)
+	ctx := testContext(t)
+	pool := testPool(t)
+	if _, err := pool.Exec(ctx, `UPDATE users SET role = 'admin' WHERE id = $1`, testSessionUserID); err != nil {
+		t.Fatal(err)
+	}
+
+	outside := filepath.Join(filepath.Dir(dir), "x")
+	if err := os.WriteFile(outside, []byte("keep"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	insertAuthor(t, ctx, pool, testAuthorID)
+	for id, img := range map[string]string{testGamePublishedNewer: "/uploads/../x", testGamePublishedOlder: "https://example.com/a.jpg"} {
+		insertGame(t, ctx, pool, testGame{
+			ID: id, Title: id, Image: ptr(img), PublishState: "published",
+			MinParticipants: ptr(int32(4)), MaxParticipants: ptr(int32(10)),
+			DurationMin: ptr(int32(10)), DurationMax: ptr(int32(20)),
+		})
+	}
+
+	for _, id := range []string{testGamePublishedNewer, testGamePublishedOlder} {
+		status, raw := send(t, http.MethodDelete, baseURL+"/v1/games/"+id, ``, true)
+		if status != http.StatusNoContent {
+			t.Fatalf("status = %d, want 204 — body %s", status, raw)
+		}
+	}
+
+	if _, err := os.Stat(outside); err != nil {
+		t.Errorf("a file outside the upload dir was touched: %v", err)
+	}
+}
+
+func TestDeleteGameKeepsAnImageBlockAnotherGameStillUses(t *testing.T) {
+	baseURL, dir := newUploadServer(t, 1<<20)
+	ctx := testContext(t)
+	pool := testPool(t)
+	if _, err := pool.Exec(ctx, `UPDATE users SET role = 'admin' WHERE id = $1`, testSessionUserID); err != nil {
+		t.Fatal(err)
+	}
+
+	_, raw := postUpload(t, baseURL, "file", "a.png", pngBytes, true)
+	var shared uploadResponse
+	json.Unmarshal(raw, &shared)
+
+	insertAuthor(t, ctx, pool, testAuthorID)
+	for _, id := range []string{testGamePublishedNewer, testGamePublishedOlder} {
+		insertGame(t, ctx, pool, testGame{
+			ID: id, Title: id, PublishState: "published",
+			MinParticipants: ptr(int32(4)), MaxParticipants: ptr(int32(10)),
+			DurationMin: ptr(int32(10)), DurationMax: ptr(int32(20)),
+		})
+	}
+	insertBlock(t, ctx, pool, testGamePublishedNewer, gameBlock{
+		ID: testBlockSteps, Type: "image", Content: shared.URL, Position: 0,
+	})
+	insertBlock(t, ctx, pool, testGamePublishedOlder, gameBlock{
+		ID: testBlockIntro, Type: "image", Content: shared.URL, Position: 0,
+	})
+
+	path := filepath.Join(dir, strings.TrimPrefix(shared.URL, "/uploads/"))
+
+	status, raw := send(t, http.MethodDelete, baseURL+"/v1/games/"+testGamePublishedNewer, ``, true)
+	if status != http.StatusNoContent {
+		t.Fatalf("status = %d, want 204 — body %s", status, raw)
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("a shared image block's file was removed: %v", err)
+	}
+
+	status, raw = send(t, http.MethodDelete, baseURL+"/v1/games/"+testGamePublishedOlder, ``, true)
+	if status != http.StatusNoContent {
+		t.Fatalf("status = %d, want 204 — body %s", status, raw)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Errorf("the last user's delete left the file (err %v)", err)
+	}
+}
+
+func TestDeleteGameWithVariationsRemovesTheVariationsFiles(t *testing.T) {
+	baseURL, dir := newUploadServer(t, 1<<20)
+	ctx := testContext(t)
+	pool := testPool(t)
+	if _, err := pool.Exec(ctx, `UPDATE users SET role = 'admin' WHERE id = $1`, testSessionUserID); err != nil {
+		t.Fatal(err)
+	}
+
+	_, raw := postUpload(t, baseURL, "file", "a.png", pngBytes, true)
+	var cover uploadResponse
+	json.Unmarshal(raw, &cover)
+	_, raw = postUpload(t, baseURL, "file", "b.png", pngBytes, true)
+	var inBlock uploadResponse
+	json.Unmarshal(raw, &inBlock)
+
+	insertAuthor(t, ctx, pool, testAuthorID)
+	insertGame(t, ctx, pool, testGame{
+		ID: testGamePublishedNewer, Title: "Original", PublishState: "published",
+		MinParticipants: ptr(int32(4)), MaxParticipants: ptr(int32(10)),
+		DurationMin: ptr(int32(10)), DurationMax: ptr(int32(20)),
+	})
+	insertGame(t, ctx, pool, testGame{
+		ID: testGameVariant, Title: "Variation", Image: ptr(cover.URL), PublishState: "published",
+		OriginalID: ptr(testGamePublishedNewer),
+	})
+	insertBlock(t, ctx, pool, testGameVariant, gameBlock{
+		ID: testBlockSteps, Type: "image", Content: inBlock.URL, Position: 0,
+	})
+
+	status, raw := send(t, http.MethodDelete,
+		baseURL+"/v1/games/"+testGamePublishedNewer+"?with_variations=true", ``, true)
+	if status != http.StatusNoContent {
+		t.Fatalf("status = %d, want 204 — body %s", status, raw)
+	}
+
+	for _, u := range []string{cover.URL, inBlock.URL} {
+		if _, err := os.Stat(filepath.Join(dir, strings.TrimPrefix(u, "/uploads/"))); !os.IsNotExist(err) {
+			t.Errorf("%s is still on disk (err %v)", u, err)
+		}
+	}
+}
