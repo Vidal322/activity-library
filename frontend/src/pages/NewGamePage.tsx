@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { ApiError, api } from '../api'
+import { api } from '../api'
+import { describeError } from '../lib/errors'
 import './NewGamePage.css'
 
 export function NewGamePage() {
@@ -97,9 +98,7 @@ export function NewGamePage() {
         )}
         {duplicate.isError && (
           <p className="error-text" role="alert">
-            {duplicate.error instanceof ApiError
-              ? duplicate.error.message
-              : 'Não foi possível copiar o jogo.'}
+            {describeError(duplicate.error)}
           </p>
         )}
       </section>
@@ -126,9 +125,7 @@ export function NewGamePage() {
           </button>
           {parse.isError && (
             <p className="error-text" role="alert">
-              {parse.error instanceof ApiError
-                ? parse.error.message
-                : 'Não foi possível ler o texto.'}
+              {describeError(parse.error)}
             </p>
           )}
         </form>

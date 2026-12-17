@@ -2,7 +2,6 @@ import { useMemo, useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  ApiError,
   api,
   type BlockType,
   type GameDetail,
@@ -10,6 +9,7 @@ import {
   type MaterialInput,
   type ParsedGame,
 } from '../api'
+import { describeError } from '../lib/errors'
 import { materialsToText, parseMaterialsText } from '../lib/materialsText'
 import './GameFormPage.css'
 
@@ -202,7 +202,7 @@ function GameForm({
     },
     onError: (error) => {
       if (error instanceof ValidationStop) return
-      setFormError(error instanceof ApiError ? error.message : 'Não foi possível guardar o jogo.')
+      setFormError(describeError(error))
     },
   })
 
