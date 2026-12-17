@@ -1436,3 +1436,95 @@ func DuplicateGame(
 
 	return creditAuthor(ctx, pool, tx, copyID, authorID)
 }
+
+const deleteGameFamilyQuery = `
+	SELECT id, image FROM games
+	WHERE id = @game_id OR original_id = @game_id`
+
+const deleteGameImageBlocksQuery = `
+	SELECT content FROM blocks
+	WHERE type = 'image' AND game_id = ANY(@ids)`
+
+func DeleteGame(
+	ctx context.Context,
+	pool *pgxpool.Pool,
+	gameID string,
+	withVariations bool,
+) ([]string, error) {
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return nil, classify(err)
+	}
+	defer tx.Rollback(ctx)
+
+	rows, err := tx.Query(ctx, deleteGameFamilyQuery, pgx.StrictNamedArgs{"game_id": gameID})
+	if err != nil {
+		return nil, classify(err)
+	}
+
+	var ids []string
+	var images []string
+	found := false
+	for rows.Next() {
+		var id string
+		var image *string
+		if err := rows.Scan(&id, &image); err != nil {
+			rows.Close()
+			return nil, classify(err)
+		}
+		if id == gameID {
+			found = true
+		}
+		ids = append(ids, id)
+		if image != nil {
+			images = append(images, *image)
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, classify(err)
+	}
+
+	if !found {
+		return nil, ErrNotFound
+	}
+	if len(ids) > 1 && !withVariations {
+		return nil, constraintErr("games_has_variations", ErrInUse)
+	}
+
+	blockRows, err := tx.Query(ctx, deleteGameImageBlocksQuery, pgx.StrictNamedArgs{"ids": ids})
+	if err != nil {
+		return nil, classify(err)
+	}
+	contents, err := pgx.CollectRows(blockRows, pgx.RowTo[string])
+	if err != nil {
+		return nil, classify(err)
+	}
+	images = append(images, contents...)
+
+	if _, err := tx.Exec(ctx, `DELETE FROM games WHERE original_id = $1`, gameID); err != nil {
+		return nil, classifyInUse(err)
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM games WHERE id = $1`, gameID); err != nil {
+		return nil, classifyInUse(err)
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return nil, classify(err)
+	}
+
+	return images, nil
+}
+
+func ImageInUse(ctx context.Context, pool *pgxpool.Pool, url string) (bool, error) {
+	var used bool
+	err := pool.QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM games WHERE image = $1)
+		    OR EXISTS (SELECT 1 FROM blocks WHERE type = 'image' AND content = $1)`,
+		url).Scan(&used)
+	if err != nil {
+		return false, classify(err)
+	}
+
+	return used, nil
+}

@@ -28,6 +28,7 @@ func (s *Server) routes() http.Handler {
 
 	r.Get("/health", s.handleHealth)
 	r.Get("/readyz", s.handleReadiness)
+	r.Get("/uploads/*", s.handleServeUpload)
 
 	r.Route(apiPrefix, func(r chi.Router) {
 		r.With(s.limitByIP(s.signupLimiter)).Post("/users", s.handleCreateUser)
@@ -55,6 +56,7 @@ func (s *Server) routes() http.Handler {
 				r.Put("/games/{id}/categories", s.handleEditGameCategories)
 				r.Put("/games/{id}/locations", s.handleEditGameLocations)
 				r.Put("/games/{id}/materials", s.handleEditGameMaterials)
+				r.With(s.limitByIP(s.uploadLimiter)).Post("/uploads", s.handleUpload)
 				r.Post("/games/parse", s.handleParseGame)
 				r.Post("/games/{id}/duplicate", s.handleDuplicateGame)
 				r.Post("/games/{id}/variants", s.handleCreateVariant)
@@ -69,6 +71,7 @@ func (s *Server) routes() http.Handler {
 				r.Group(func(r chi.Router) {
 					r.Use(s.requireAdmin)
 
+					r.Delete("/games/{id}", s.handleDeleteGame)
 					r.Post("/invitations", s.handleCreateInvitation)
 					r.Get("/invitations", s.handleListInvitations)
 					r.Post("/invitations/{id}/revoke", s.handleRevokeInvitation)

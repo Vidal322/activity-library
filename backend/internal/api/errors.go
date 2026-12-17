@@ -22,6 +22,9 @@ const (
 	msgNotMember          = "you must be a member of the organization"
 	msgWrongPassword      = "current password is incorrect"
 	msgTooManyRequests    = "too many attempts, try again later"
+	msgUploadMissing      = "attach an image in the file field"
+	msgUploadType         = "only JPEG, PNG and WebP images are accepted"
+	msgUploadTooLarge     = "the image is too large"
 )
 
 var conflictMessages = map[string]string{
@@ -94,6 +97,7 @@ var invalidMessages = map[string]string{
 var inUseMessages = map[string]string{
 	"categories_family_id_fkey":        "that family still has categories",
 	"game_authors_user_id_fkey":        "that user still has games",
+	"games_has_variations":             "this game has variations",
 	"games_original_not_variant_fkey":  "this game has variants; a variant's original must stay published",
 	"game_categories_category_id_fkey": "that category is still used by a game",
 	"game_locations_location_id_fkey":  "that location is still used by a game",

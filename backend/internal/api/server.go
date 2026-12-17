@@ -40,6 +40,7 @@ type Server struct {
 	loginEmailLimiter *ratelimit.Limiter
 	signupLimiter     *ratelimit.Limiter
 	invitationLimiter *ratelimit.Limiter
+	uploadLimiter     *ratelimit.Limiter
 }
 
 func NewServer(cfg config.Config, pool *pgxpool.Pool, mailer mail.Mailer) *Server {
@@ -59,6 +60,7 @@ func newServer(cfg config.Config, pool *pgxpool.Pool, mailer mail.Mailer, now fu
 		loginEmailLimiter: ratelimit.New(rl.PerEmail, rl.PerEmailWindow, now),
 		signupLimiter:     ratelimit.New(rl.PerIP, rl.PerIPWindow, now),
 		invitationLimiter: ratelimit.New(rl.PerIP, rl.PerIPWindow, now),
+		uploadLimiter:     ratelimit.New(rl.PerIP, rl.PerIPWindow, now),
 	}
 }
 
@@ -74,7 +76,7 @@ func (s *Server) serve(h http.Handler) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	for _, l := range []*ratelimit.Limiter{s.loginIPLimiter, s.loginEmailLimiter, s.signupLimiter, s.invitationLimiter} {
+	for _, l := range []*ratelimit.Limiter{s.loginIPLimiter, s.loginEmailLimiter, s.signupLimiter, s.invitationLimiter, s.uploadLimiter} {
 		go l.RunSweeper(ctx, limiterSweepInterval)
 	}
 
