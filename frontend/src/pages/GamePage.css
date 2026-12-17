@@ -295,3 +295,18 @@
     grid-template-columns: 1fr;
   }
 }
+
+.game-edit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.game-draft {
+  color: var(--ink-soft);
+}
+
+.game > .button {
+  align-self: flex-start;
+}

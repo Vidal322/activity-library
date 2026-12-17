@@ -132,7 +132,7 @@ function GameForm({
   }
 
   const save = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (target: 'rules' | 'game') => {
       const duration = band(values.durationMin, values.durationMax, 'minutos')
       const group = band(values.groupMin, values.groupMax, 'crianças')
       const next: Errors = {}
@@ -192,13 +192,13 @@ function GameForm({
       await api.setLocations(id, values.locations)
       if (!values.noMaterials) await api.setMaterials(id, inputs)
       if (blocks.length > 0 && !existingId) await api.setBlocks(id, blocks)
-      return id
+      return { id, target }
     },
-    onSuccess: async (id) => {
+    onSuccess: async ({ id, target }) => {
       await queryClient.invalidateQueries({ queryKey: ['games'] })
       await queryClient.invalidateQueries({ queryKey: ['game', id] })
       await queryClient.invalidateQueries({ queryKey: ['materials'] })
-      navigate(`/jogos/${id}`)
+      navigate(target === 'rules' ? `/jogos/${id}/regras` : `/jogos/${id}`)
     },
     onError: (error) => {
       if (error instanceof ValidationStop) return
@@ -208,7 +208,7 @@ function GameForm({
 
   function submit(event: FormEvent) {
     event.preventDefault()
-    save.mutate()
+    save.mutate('rules')
   }
 
   return (
@@ -393,7 +393,15 @@ function GameForm({
           className="button primary"
           disabled={save.isPending || materials.isPending}
         >
-          {save.isPending ? 'A guardar…' : 'Guardar rascunho'}
+          {save.isPending ? 'A guardar…' : 'Continuar para as regras'}
+        </button>
+        <button
+          type="button"
+          className="button"
+          disabled={save.isPending || materials.isPending}
+          onClick={() => save.mutate('game')}
+        >
+          Guardar rascunho
         </button>
         <Link to={existingId ? `/jogos/${existingId}` : '/jogos/novo'} className="button quiet">
           Cancelar

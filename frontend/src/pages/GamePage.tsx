@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
+import { useSession } from '../session'
+import { canEdit } from '../lib/rules'
 import { ApiError, api, type GameBlock, type GameDetail, type GameMaterial } from '../api'
 import './GamePage.css'
 
@@ -21,7 +23,7 @@ function lines(content: string): string[] {
     .filter(Boolean)
 }
 
-function Blocks({ blocks }: { blocks: GameBlock[] }) {
+export function Blocks({ blocks }: { blocks: GameBlock[] }) {
   const sorted = [...blocks].sort((a, b) => a.position - b.position)
   return (
     <div className="blocks">
@@ -305,6 +307,8 @@ function GameView({
   back: string
 }) {
   const isVariation = original !== null
+  const session = useSession()
+  const mine = canEdit(game, session.data?.id)
   const group = game.max_participants ?? original?.max_participants ?? null
 
   return (
@@ -320,6 +324,9 @@ function GameView({
       )}
 
       <header className="game-head">
+        {game.publish_state === 'draft' && (
+          <p className="game-draft">Rascunho, só tu e a coordenação veem.</p>
+        )}
         <h1>{game.title}</h1>
         {isVariation && (
           <p className="game-of">
@@ -331,6 +338,17 @@ function GameView({
         )}
         {game.description && <p className="game-description">{game.description}</p>}
       </header>
+
+      {mine && (
+        <div className="game-edit">
+          <Link className="button" to={`/jogos/${game.id}/regras`}>
+            Editar regras
+          </Link>
+          <Link className="button quiet" to={`/jogos/${game.id}/editar`}>
+            Editar dados
+          </Link>
+        </div>
+      )}
 
       <Spine game={game} original={original} />
 
@@ -361,6 +379,12 @@ function GameView({
       )}
 
       {!isVariation && <Variations game={game} />}
+
+      {!isVariation && (
+        <Link className="button" to={`/jogos/${game.id}/variacao/nova`}>
+          Criar variação
+        </Link>
+      )}
 
       {game.authors.length > 0 && (
         <p className="game-authors">Autoria: {game.authors.map((a) => a.name).join(', ')}</p>
