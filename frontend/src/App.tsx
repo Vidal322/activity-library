@@ -10,6 +10,8 @@ import { RulesPage } from './pages/RulesPage'
 import { NewVariationPage } from './pages/VariationPage'
 import { SignupPage } from './pages/SignupPage'
 import { InvitePage } from './pages/InvitePage'
+import { AdminPage } from './pages/AdminPage'
+import { AccountPage } from './pages/AccountPage'
 import { NotAMemberPage } from './pages/NotAMemberPage'
 
 function RequireMember({ children }: { children: React.ReactNode }) {
@@ -20,11 +22,7 @@ function RequireMember({ children }: { children: React.ReactNode }) {
   if (session.isError) return <p className="error-text">Não foi possível ligar ao servidor.</p>
   if (!session.data) return <Navigate to="/entrar" replace state={{ from: location }} />
   if (session.data.role === 'outsider')
-    return (
-      <Shell>
-        <NotAMemberPage />
-      </Shell>
-    )
+    return <Shell>{location.pathname === '/conta' ? <AccountPage /> : <NotAMemberPage />}</Shell>
   return <>{children}</>
 }
 
@@ -49,6 +47,8 @@ export function App() {
         <Route path="jogos/:id/regras" element={<RulesPage />} />
         <Route path="jogos/:id/variacao/nova" element={<NewVariationPage />} />
         <Route path="jogos/:id" element={<GamePage />} />
+        <Route path="admin" element={<AdminPage />} />
+        <Route path="conta" element={<AccountPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

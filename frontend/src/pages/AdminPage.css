@@ -1,0 +1,129 @@
+.admin {
+  max-width: 54rem;
+  margin: 0 auto;
+}
+
+.admin h1 {
+  font-size: var(--step-3);
+}
+
+.admin-section {
+  margin-top: var(--space-6);
+  padding-top: var(--space-4);
+  border-top: 2px solid var(--ink);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.admin-section h2 {
+  font-size: var(--step-2);
+}
+
+.admin-note {
+  color: var(--ink-soft);
+}
+
+.admin-name {
+  font-weight: 700;
+}
+
+.admin-email {
+  color: var(--ink-soft);
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.admin-message {
+  margin: var(--space-1) 0;
+  max-width: 40rem;
+}
+
+.admin-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.admin-table th {
+  text-align: left;
+  font-weight: 400;
+  color: var(--ink-soft);
+  padding: var(--space-2) var(--space-2) var(--space-2) 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.admin-table td {
+  padding: var(--space-3) var(--space-2) var(--space-3) 0;
+  border-bottom: 1px solid var(--rule);
+  vertical-align: middle;
+}
+
+.admin-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.admin-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.admin-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.admin-invite {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.admin-invite .field {
+  flex: 1 1 16rem;
+}
+
+.admin-created {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding-left: var(--space-3);
+  border-left: 4px solid var(--marker);
+}
+
+.admin-created .input {
+  width: 100%;
+}
+
+@media (max-width: 40rem) {
+  .admin-table thead {
+    display: none;
+  }
+
+  .admin-table,
+  .admin-table tbody,
+  .admin-table tr,
+  .admin-table td {
+    display: block;
+  }
+
+  .admin-table tr {
+    padding: var(--space-3) 0;
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .admin-table td {
+    border: 0;
+    padding: var(--space-1) 0;
+  }
+}
