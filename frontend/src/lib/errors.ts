@@ -20,6 +20,10 @@ const exact: Record<string, string> = {
   'still referenced by other records':
     'Isto ainda é usado noutros registos. Remove primeiro essas ligações.',
   'already exists': 'Isto já existe.',
+  'this game has variations': 'Este jogo tem variações. Apaga-as também ou apaga-as primeiro.',
+  'attach an image in the file field': 'Escolhe uma foto para enviar.',
+  'only JPEG, PNG and WebP images are accepted': 'A foto tem de ser JPEG, PNG ou WebP.',
+  'the image is too large': 'A foto é grande demais. Escolhe uma mais pequena.',
   'invalid request': 'Confirma os dados e tenta outra vez.',
 
   'that email is already registered': 'Esse email já tem conta. Usa outro ou entra.',

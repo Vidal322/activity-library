@@ -171,6 +171,7 @@ export interface Material {
 export interface GameDraftInput {
   title: string
   description: string
+  image?: string | null
   min_participants: number | null
   max_participants: number | null
   duration_min: number | null
@@ -237,7 +238,32 @@ function filtersToParams(filters: GameFilters, cursor?: string): URLSearchParams
   return params
 }
 
+async function uploadImage(file: File): Promise<{ url: string }> {
+  const form = new FormData()
+  form.append('file', file)
+  const res = await fetch('/api/v1/uploads', {
+    method: 'POST',
+    body: form,
+    credentials: 'same-origin',
+  })
+  const data: unknown = await res.json().catch(() => null)
+  if (!res.ok) {
+    const message =
+      data && typeof data === 'object' && 'error' in data && typeof data.error === 'string'
+        ? data.error
+        : `HTTP ${res.status}`
+    const retry = Number(res.headers.get('Retry-After'))
+    throw new ApiError(res.status, message, [], retry > 0 ? retry : null)
+  }
+  return data as { url: string }
+}
+
 export const api = {
+  uploadImage,
+  deleteGame: (id: string, withVariations: boolean) =>
+    request<void>(`/games/${id}${withVariations ? '?with_variations=true' : ''}`, {
+      method: 'DELETE',
+    }),
   me: () => request<User>('/auth/me'),
   login: (email: string, password: string) =>
     request<User>('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }),

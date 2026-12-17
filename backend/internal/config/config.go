@@ -18,6 +18,7 @@ type Config struct {
 	Invitation InvitationConfig `                                                      envPrefix:"INVITATION_"`
 	Mail       MailConfig       `                                                      envPrefix:"MAIL_"`
 	CORS       CORSConfig       `                                                      envPrefix:"CORS_"`
+	Upload     UploadConfig     `                                                      envPrefix:"UPLOAD_"`
 
 	TrustProxyHeaders bool            `env:"TRUST_PROXY_HEADERS" envDefault:"false"`
 	LoginRate         LoginRateConfig `                                                      envPrefix:"LOGIN_RATE_"`
@@ -43,6 +44,22 @@ func (c LoginRateConfig) validate() error {
 	}
 	if c.PerEmailWindow <= 0 {
 		invalid = append(invalid, fmt.Errorf("LOGIN_RATE_PER_EMAIL_WINDOW must be positive, got %s", c.PerEmailWindow))
+	}
+	return errors.Join(invalid...)
+}
+
+type UploadConfig struct {
+	Dir      string `env:"DIR"       envDefault:"./uploads"`
+	MaxBytes int64  `env:"MAX_BYTES" envDefault:"8388608"`
+}
+
+func (c UploadConfig) validate() error {
+	var invalid []error
+	if c.Dir == "" {
+		invalid = append(invalid, errors.New("UPLOAD_DIR must not be empty"))
+	}
+	if c.MaxBytes < 1 {
+		invalid = append(invalid, fmt.Errorf("UPLOAD_MAX_BYTES must be at least 1, got %d", c.MaxBytes))
 	}
 	return errors.Join(invalid...)
 }
@@ -142,7 +159,7 @@ func Load() (Config, error) {
 		return cfg, err
 	}
 
-	return cfg, errors.Join(cfg.Mail.validate(), cfg.CORS.validate(), cfg.LoginRate.validate())
+	return cfg, errors.Join(cfg.Mail.validate(), cfg.CORS.validate(), cfg.LoginRate.validate(), cfg.Upload.validate())
 }
 
 func (c DBConfig) LogValue() slog.Value {

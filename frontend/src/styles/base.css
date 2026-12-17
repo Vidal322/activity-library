@@ -118,6 +118,11 @@ textarea {
   padding: 0 var(--space-2);
 }
 
+.button.danger {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
 .button:disabled {
   opacity: 0.5;
   cursor: default;

@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { Link, useLocation, useParams } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSession } from '../session'
 import { canEdit } from '../lib/rules'
+import { describeError } from '../lib/errors'
 import { ApiError, api, type GameBlock, type GameDetail, type GameMaterial } from '../api'
 import './GamePage.css'
 
@@ -297,6 +298,86 @@ function OriginalFull({ original }: { original: GameDetail }) {
   )
 }
 
+function DeleteGame({ game }: { game: GameDetail }) {
+  const navigate = useNavigate()
+  const queryClient = useQueryClient()
+  const [open, setOpen] = useState(false)
+  const [typed, setTyped] = useState('')
+  const count = game.variations.length
+
+  const remove = useMutation({
+    mutationFn: () => api.deleteGame(game.id, count > 0),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['games'] })
+      queryClient.removeQueries({ queryKey: ['game', game.id] })
+      await queryClient.invalidateQueries({ queryKey: ['game'] })
+      navigate('/')
+    },
+  })
+
+  if (!open) {
+    return (
+      <div className="game-delete">
+        <button type="button" className="button quiet danger-quiet" onClick={() => setOpen(true)}>
+          Apagar jogo
+        </button>
+      </div>
+    )
+  }
+
+  return (
+    <form
+      className="game-delete game-delete-open"
+      onSubmit={(e) => {
+        e.preventDefault()
+        remove.mutate()
+      }}
+    >
+      <h2 id="delete-game-title">Apagar jogo</h2>
+      <p>
+        O jogo e as suas regras desaparecem e não há como os recuperar.
+        {count > 0 &&
+          ` ${count === 1 ? 'A variação' : `As ${count} variações`} também ${count === 1 ? 'é apagada' : 'são apagadas'}.`}{' '}
+        Para confirmar, escreve o nome do jogo: <strong>{game.title}</strong>
+      </p>
+      <div className="field">
+        <label htmlFor="delete-game-confirm">Nome do jogo</label>
+        <input
+          id="delete-game-confirm"
+          className="input"
+          autoComplete="off"
+          value={typed}
+          onChange={(e) => setTyped(e.target.value)}
+        />
+      </div>
+      {remove.isError && (
+        <p className="error-text" role="alert">
+          {describeError(remove.error)}
+        </p>
+      )}
+      <div className="game-delete-actions">
+        <button
+          type="submit"
+          className="button danger"
+          disabled={remove.isPending || typed.trim() !== game.title.trim()}
+        >
+          {remove.isPending ? 'A apagar…' : 'Apagar jogo'}
+        </button>
+        <button
+          type="button"
+          className="button quiet"
+          onClick={() => {
+            setOpen(false)
+            setTyped('')
+          }}
+        >
+          Cancelar
+        </button>
+      </div>
+    </form>
+  )
+}
+
 function GameView({
   game,
   original,
@@ -338,6 +419,8 @@ function GameView({
         )}
         {game.description && <p className="game-description">{game.description}</p>}
       </header>
+
+      {game.image && <img className="game-cover" src={game.image} alt="" />}
 
       {mine && (
         <div className="game-edit">
@@ -389,6 +472,8 @@ function GameView({
       {game.authors.length > 0 && (
         <p className="game-authors">Autoria: {game.authors.map((a) => a.name).join(', ')}</p>
       )}
+
+      {session.data?.role === 'admin' && <DeleteGame game={game} />}
     </article>
   )
 }

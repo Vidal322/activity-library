@@ -310,3 +310,39 @@
 .game > .button {
   align-self: flex-start;
 }
+
+.game-cover {
+  width: 100%;
+  max-height: 24rem;
+  object-fit: cover;
+  border: 1.5px solid var(--ink);
+  border-radius: 6px;
+}
+
+.game-delete {
+  border-top: 1px solid var(--rule);
+  padding-top: var(--space-4);
+}
+
+.button.danger-quiet {
+  color: var(--danger);
+  padding-left: 0;
+}
+
+.game-delete-open {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-width: 32rem;
+}
+
+.game-delete-open h2 {
+  font-size: var(--step-1);
+}
+
+.game-delete-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}

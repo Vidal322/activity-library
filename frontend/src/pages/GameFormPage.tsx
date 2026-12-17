@@ -13,6 +13,7 @@ import { canEdit } from '../lib/rules'
 import { useSession } from '../session'
 import { describeError } from '../lib/errors'
 import { materialsToText, parseMaterialsText } from '../lib/materialsText'
+import { PhotoPicker } from '../components/PhotoPicker'
 import './GameFormPage.css'
 
 interface FormValues {
@@ -26,6 +27,7 @@ interface FormValues {
   locations: string[]
   materialsText: string
   noMaterials: boolean
+  image: string
 }
 
 type Errors = Partial<Record<'title' | 'duration' | 'group', string>>
@@ -41,6 +43,7 @@ const emptyValues: FormValues = {
   locations: [],
   materialsText: '',
   noMaterials: false,
+  image: '',
 }
 
 function text(n: number | null | undefined): string {
@@ -72,6 +75,7 @@ function fromGame(g: GameDetail): FormValues {
     locations: g.locations.map((l) => l.id),
     materialsText: materialsToText(g.materials),
     noMaterials: g.no_materials,
+    image: g.image ?? '',
   }
 }
 
@@ -152,6 +156,7 @@ function GameForm({
       const body: GameDraftInput = {
         title: values.title.trim(),
         description: values.description.trim(),
+        image: values.image.trim() || null,
         min_participants: group.min,
         max_participants: group.max,
         duration_min: duration.min,
@@ -248,6 +253,12 @@ function GameForm({
         />
         <p className="hint">Uma ou duas frases, é o que aparece no cartão do jogo.</p>
       </div>
+
+      <PhotoPicker
+        label="Foto de capa"
+        value={values.image}
+        onChange={(url) => set('image', url)}
+      />
 
       <div className="step-pair">
         <fieldset className="field">

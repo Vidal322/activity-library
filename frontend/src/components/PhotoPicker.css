@@ -1,0 +1,29 @@
+.photo-picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.photo-label {
+  font-weight: 700;
+}
+
+.photo-preview {
+  max-width: 100%;
+  max-height: 16rem;
+  object-fit: contain;
+  align-self: flex-start;
+  border: 1.5px solid var(--rule);
+  border-radius: 6px;
+}
+
+.photo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.photo-file {
+  display: none;
+}
