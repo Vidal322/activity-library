@@ -49,6 +49,18 @@ run: ## Run the API locally
 web: ## Run the frontend dev server on :5173, proxying /api to the API on :8080
 	npm --prefix frontend run dev
 
+.PHONY: app-up
+app-up: ## Build and run the API and web containers with Postgres; the site is on :8000
+	docker compose --env-file backend/.env -f docker-compose.yaml -f docker-compose.app.yaml up -d --build
+
+.PHONY: app-down
+app-down: ## Stop the API and web containers, keeping the database and photo volumes
+	docker compose --env-file backend/.env -f docker-compose.yaml -f docker-compose.app.yaml rm --stop --force api web
+
+.PHONY: photos-backup
+photos-backup: ## Copy every uploaded photo from the Docker volume into photos-backup.tar.gz
+	docker run --rm -v activity_library_uploads:/data/uploads:ro -v "$(CURDIR)":/backup alpine tar czf /backup/photos-backup.tar.gz -C /data uploads
+
 .PHONY: web-build
 web-build: ## Typecheck and build the frontend into frontend/dist
 	npm --prefix frontend run build

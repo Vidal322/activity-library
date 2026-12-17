@@ -1,0 +1,31 @@
+services:
+  api:
+    container_name: activity-library-api
+    build: ./backend
+    env_file: ./backend/.env
+    environment:
+      DB_DSN: postgres://${POSTGRES_USER}:${POSTGRES_PW}@postgres:5432/${POSTGRES_DB}?sslmode=disable
+      UPLOAD_DIR: /data/uploads
+      TRUST_PROXY_HEADERS: "true"
+    volumes:
+      - uploads:/data/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  web:
+    container_name: activity-library-web
+    build:
+      context: ./frontend
+      target: prod
+    environment:
+      API_UPSTREAM: http://api:8080
+    ports:
+      - "8000:80"
+    depends_on:
+      - api
+    restart: unless-stopped
+
+volumes:
+  uploads:

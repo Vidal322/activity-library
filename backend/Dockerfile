@@ -20,6 +20,12 @@ FROM alpine:3
 
 RUN adduser -D -u 10001 appuser
 
+RUN mkdir -p /data/uploads && chown 10001:10001 /data/uploads
+
+ENV UPLOAD_DIR=/data/uploads
+
+VOLUME ["/data/uploads"]
+
 COPY --from=build /out/api /usr/local/bin/api
 COPY --from=build /out/bootstrap /usr/local/bin/bootstrap
 
