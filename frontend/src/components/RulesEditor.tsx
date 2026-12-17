@@ -1,4 +1,30 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react'
+import {
+  DndContext,
+  KeyboardSensor,
+  PointerSensor,
+  TouchSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+  type Announcements,
+  type DragEndEvent,
+} from '@dnd-kit/core'
+import {
+  SortableContext,
+  arrayMove,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable'
+import { CSS } from '@dnd-kit/utilities'
 import type { BlockType } from '../api'
 import {
   convert,
@@ -49,6 +75,86 @@ const shortcuts: { type: BlockType; text: string; name: string }[] = [
 
 function isSingleLine(type: BlockType): boolean {
   return type === 'heading'
+}
+
+const dragHint =
+  'Prime espaço para pegar na secção, usa as setas para a mover e prime espaço para a largar.'
+
+function position(over: { id: string | number } | null, keys: string[]) {
+  const at = over ? keys.indexOf(String(over.id)) : -1
+  return at < 0 ? null : at + 1
+}
+
+function makeAnnouncements(keys: string[]): Announcements {
+  const place = (id: string | number) => keys.indexOf(String(id)) + 1
+  return {
+    onDragStart: ({ active }) => `Secção ${place(active.id)} levantada.`,
+    onDragOver: ({ active, over }) => {
+      const to = position(over, keys)
+      return to === null ? undefined : `Secção ${place(active.id)} sobre a posição ${to}.`
+    },
+    onDragEnd: ({ active, over }) => {
+      const to = position(over, keys)
+      return to === null
+        ? `Secção ${place(active.id)} largada.`
+        : `Secção ${place(active.id)} movida para a posição ${to}.`
+    },
+    onDragCancel: ({ active }) =>
+      `Movimento cancelado. Secção ${place(active.id)} ficou onde estava.`,
+  }
+}
+
+function SortableSection({
+  id,
+  className,
+  onFocus,
+  children,
+}: {
+  id: string
+  className: string
+  onFocus: () => void
+  children: ReactNode
+}) {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    setActivatorNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id })
+  const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  return (
+    <section
+      ref={setNodeRef}
+      className={`${className}${isDragging ? ' is-dragging' : ''}`}
+      style={{
+        transform: CSS.Translate.toString(transform),
+        transition: calm ? undefined : transition,
+      }}
+      onFocus={onFocus}
+    >
+      <button
+        type="button"
+        ref={setActivatorNodeRef}
+        className="rule-grip"
+        aria-label="Arrastar para mudar a ordem"
+        {...attributes}
+        {...listeners}
+      >
+        <svg viewBox="0 0 16 24" width="16" height="24" aria-hidden="true" focusable="false">
+          <circle cx="5" cy="6" r="1.7" />
+          <circle cx="11" cy="6" r="1.7" />
+          <circle cx="5" cy="12" r="1.7" />
+          <circle cx="11" cy="12" r="1.7" />
+          <circle cx="5" cy="18" r="1.7" />
+          <circle cx="11" cy="18" r="1.7" />
+        </svg>
+      </button>
+      {children}
+    </section>
+  )
 }
 
 function AutoText({
@@ -175,6 +281,21 @@ export function RulesEditor({ value, onChange, label }: Props) {
     if (item) list.splice(to, 0, item)
     onChange(list)
     window.setTimeout(() => refs.current.get(`${key}:move`)?.focus(), 0)
+  }
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 150, tolerance: 8 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  )
+
+  function dropped({ active, over }: DragEndEvent) {
+    if (!over || active.id === over.id) return
+    const list = valueRef.current
+    const from = list.findIndex((s) => s.key === active.id)
+    const to = list.findIndex((s) => s.key === over.id)
+    if (from < 0 || to < 0) return
+    onChange(arrayMove(list, from, to))
   }
 
   function announce(message: string, undo: () => void) {
@@ -433,48 +554,61 @@ export function RulesEditor({ value, onChange, label }: Props) {
         if (e.key === 'Escape') setMenuOpen(false)
       }}
     >
-      <div role="group" aria-label={label} className="rule-sections">
-        {value.map((section, i) => (
-          <section
-            key={section.key}
-            className={`rule-section rule-kind-${section.type}`}
-            onFocus={() => setFocusedKey(section.key)}
-          >
-            <div className="rule-body">{renderBody(section, i)}</div>
-            <div className="rule-tools">
-              <span className="rule-name">{labels[section.type]}</span>
-              <button
-                type="button"
-                className="button quiet"
-                ref={ref(section.key, 'move')}
-                disabled={i === 0}
-                onClick={() => move(section.key, -1)}
+      <DndContext
+        sensors={sensors}
+        collisionDetection={closestCenter}
+        onDragEnd={dropped}
+        accessibility={{
+          announcements: makeAnnouncements(value.map((s) => s.key)),
+          screenReaderInstructions: { draggable: dragHint },
+        }}
+      >
+        <SortableContext items={value.map((s) => s.key)} strategy={verticalListSortingStrategy}>
+          <div role="group" aria-label={label} className="rule-sections">
+            {value.map((section, i) => (
+              <SortableSection
+                key={section.key}
+                id={section.key}
+                className={`rule-section rule-kind-${section.type}`}
+                onFocus={() => setFocusedKey(section.key)}
               >
-                Subir
-              </button>
-              <button
-                type="button"
-                className="button quiet"
-                disabled={i === value.length - 1}
-                onClick={() => move(section.key, 1)}
-              >
-                Descer
-              </button>
-              <button
-                type="button"
-                className="button quiet"
-                onClick={() => {
-                  const before = value[i - 1] ?? value[i + 1]
-                  remove(section.key)
-                  if (before) focusOn(before.key, 0, false)
-                }}
-              >
-                Apagar
-              </button>
-            </div>
-          </section>
-        ))}
-      </div>
+                <div className="rule-body">{renderBody(section, i)}</div>
+                <div className="rule-tools">
+                  <span className="rule-name">{labels[section.type]}</span>
+                  <button
+                    type="button"
+                    className="button quiet"
+                    ref={ref(section.key, 'move')}
+                    disabled={i === 0}
+                    onClick={() => move(section.key, -1)}
+                  >
+                    Subir
+                  </button>
+                  <button
+                    type="button"
+                    className="button quiet"
+                    disabled={i === value.length - 1}
+                    onClick={() => move(section.key, 1)}
+                  >
+                    Descer
+                  </button>
+                  <button
+                    type="button"
+                    className="button quiet"
+                    onClick={() => {
+                      const before = value[i - 1] ?? value[i + 1]
+                      remove(section.key)
+                      if (before) focusOn(before.key, 0, false)
+                    }}
+                  >
+                    Apagar
+                  </button>
+                </div>
+              </SortableSection>
+            ))}
+          </div>
+        </SortableContext>
+      </DndContext>
 
       <div className="rule-add">
         <button
