@@ -35,8 +35,3 @@
 .account-section .field {
   width: 100%;
 }
-
-.button.danger {
-  border-color: var(--danger);
-  color: var(--danger);
-}

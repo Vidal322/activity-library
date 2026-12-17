@@ -9,6 +9,7 @@ import {
   serializeTable,
   type Section,
 } from '../lib/rules'
+import { PhotoPicker } from './PhotoPicker'
 import './RulesEditor.css'
 
 interface Props {
@@ -393,27 +394,15 @@ export function RulesEditor({ value, onChange, label }: Props) {
           </div>
         )
       }
-      case 'image': {
-        const url = section.content.trim()
-        const shows = /^(https?:\/\/|\/)/.test(url)
+      case 'image':
         return (
-          <div className="rule-image">
-            <label className="rule-image-label" htmlFor={`img-${section.key}`}>
-              Endereço da foto
-            </label>
-            <input
-              id={`img-${section.key}`}
-              ref={ref(section.key, 0)}
-              className="input"
-              inputMode="url"
-              placeholder="https://"
-              value={section.content}
-              onChange={(e) => update(section.key, { content: e.target.value })}
-            />
-            {shows && <img src={url} alt="" loading="lazy" />}
-          </div>
+          <PhotoPicker
+            label="Foto"
+            value={section.content}
+            inputRef={ref(section.key, 0)}
+            onChange={(next) => update(section.key, { content: next })}
+          />
         )
-      }
       default:
         return (
           <AutoText
