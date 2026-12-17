@@ -53,6 +53,7 @@ export function VariationEditor({
   const [sections, setSections] = useState(() => initialSections(game))
   const [errors, setErrors] = useState<Partial<Record<'title' | 'duration' | 'group', string>>>({})
   const [problems, setProblems] = useState<string[]>([])
+  const [createdId, setCreatedId] = useState<string | null>(null)
 
   const inheritedDuration = span(original.duration_min, original.duration_max)
   const inheritedGroup = span(original.min_participants, original.max_participants)
@@ -77,9 +78,11 @@ export function VariationEditor({
         duration_max: duration.max,
         no_materials: game?.no_materials ?? false,
       }
-      const saved = game
-        ? await api.editGame(game.id, body)
+      const existing = game?.id ?? createdId
+      const saved = existing
+        ? await api.editGame(existing, body)
         : await api.createVariation(original.id, body)
+      setCreatedId(saved.id)
       await api.setBlocks(saved.id, toBlocks(sections))
       if (publish) await api.publish(saved.id)
       return saved.id

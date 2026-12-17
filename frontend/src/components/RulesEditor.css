@@ -11,13 +11,7 @@
 }
 
 .rule-section {
-  padding: var(--space-2) 0;
-  border-bottom: 1px solid transparent;
-}
-
-.rule-section:focus-within,
-.rule-section:hover {
-  border-bottom-color: var(--rule);
+  padding: var(--space-1) 0;
 }
 
 .rule-text,
@@ -123,12 +117,18 @@
   align-self: flex-start;
 }
 
+.rule-section {
+  position: relative;
+}
+
 .rule-tools {
+  position: absolute;
+  top: 0;
+  right: 0;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-1) var(--space-3);
-  margin-top: var(--space-1);
+  gap: var(--space-1);
+  background: var(--paper);
   font-size: var(--step--1);
   opacity: 0;
 }
@@ -139,8 +139,7 @@
 }
 
 .rule-name {
-  margin-right: auto;
-  color: var(--ink-soft);
+  display: none;
 }
 
 .rule-tools .button {
@@ -177,6 +176,7 @@
 }
 
 .rule-toast .button {
+  background: transparent;
   color: var(--marker);
 }
 
@@ -186,7 +186,14 @@
 
 @media (max-width: 40rem) {
   .rule-tools {
+    position: static;
+    display: none;
+    justify-content: flex-end;
     opacity: 1;
+  }
+
+  .rule-section:focus-within .rule-tools {
+    display: flex;
   }
 
   .rule-shortcuts {
