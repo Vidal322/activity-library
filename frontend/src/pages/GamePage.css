@@ -324,7 +324,7 @@
   padding-top: var(--space-4);
 }
 
-.danger-quiet {
+.button.danger-quiet {
   color: var(--danger);
   padding-left: 0;
 }
