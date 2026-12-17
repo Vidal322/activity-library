@@ -1034,7 +1034,7 @@ func publishPreconditions(game store.GameDetail) []string {
 	if len(game.Blocks) == 0 {
 		failures = append(failures, "a published game needs at least one block")
 	}
-	if len(game.Categories) == 0 {
+	if len(game.Categories) == 0 && game.OriginalID == nil {
 		failures = append(failures, "a published game needs at least one category")
 	}
 	if strings.TrimSpace(game.Description) == "" {

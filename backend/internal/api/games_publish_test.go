@@ -512,3 +512,36 @@ func TestHandleUnpublishGameIgnoresThePreconditions(t *testing.T) {
 
 	assertPublishState(t, ctx, pool, got, "draft")
 }
+
+func TestHandlePublishGameOfVariationInheritsTheOriginalsCategories(t *testing.T) {
+	srv, pool := newAuthedTestServer(t)
+	ctx := testContext(t)
+
+	insertAuthor(t, ctx, pool, testAuthorID)
+	insertGame(t, ctx, pool, testGame{
+		ID:           testGamePublishedNewer,
+		Title:        "Original",
+		Description:  "Two teams",
+		PublishState: "published",
+		CreatedAt:    time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC),
+
+		MinParticipants: ptr(int32(6)), MaxParticipants: ptr(int32(30)),
+		DurationMin: ptr(int32(15)), DurationMax: ptr(int32(40)),
+	})
+	insertGame(t, ctx, pool, testGame{
+		ID:           publishGameID,
+		Title:        "Variation",
+		Description:  "Blindfolded",
+		PublishState: "draft",
+		OriginalID:   ptr(testGamePublishedNewer),
+		CreatedAt:    time.Date(2026, 1, 2, 12, 0, 0, 0, time.UTC),
+		Authors:      []string{testSessionUserID},
+	})
+	insertBlock(t, ctx, pool, publishGameID, gameBlock{
+		ID: testBlockSteps, Type: "steps", Content: "Cover the eyes.", Position: 0,
+	})
+
+	got := setPublished(t, srv.URL, publishGameID, "publish")
+
+	assertPublishState(t, ctx, pool, got, "published")
+}
