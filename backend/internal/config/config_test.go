@@ -32,6 +32,7 @@ var envKeys = []string{
 	"BOOTSTRAP_ADMIN_NAME", "BOOTSTRAP_ADMIN_EMAIL", "BOOTSTRAP_ADMIN_PASSWORD",
 	"TRUST_PROXY_HEADERS", "LOGIN_RATE_PER_IP", "LOGIN_RATE_PER_IP_WINDOW",
 	"LOGIN_RATE_PER_EMAIL", "LOGIN_RATE_PER_EMAIL_WINDOW",
+	"UPLOAD_DIR", "UPLOAD_MAX_BYTES",
 }
 
 // setEnv installs exactly the given variables and removes the rest.
@@ -533,5 +534,40 @@ func TestLoadConfigRejectsNonPositiveLoginRates(t *testing.T) {
 				t.Errorf("error %q does not name %s", err, name)
 			}
 		})
+	}
+}
+
+func TestLoadConfigUploadDefaults(t *testing.T) {
+	setEnv(t, map[string]string{"DB_DSN": testDSN})
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() returned an unexpected error: %v", err)
+	}
+	if cfg.Upload.Dir != "./uploads" {
+		t.Errorf("Upload.Dir = %q, want ./uploads", cfg.Upload.Dir)
+	}
+	if cfg.Upload.MaxBytes != 8<<20 {
+		t.Errorf("Upload.MaxBytes = %d, want %d", cfg.Upload.MaxBytes, 8<<20)
+	}
+}
+
+func TestLoadConfigUploadOverrides(t *testing.T) {
+	setEnv(t, map[string]string{"DB_DSN": testDSN, "UPLOAD_DIR": "/data/up", "UPLOAD_MAX_BYTES": "1024"})
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() returned an unexpected error: %v", err)
+	}
+	if cfg.Upload.Dir != "/data/up" || cfg.Upload.MaxBytes != 1024 {
+		t.Errorf("Upload = %+v, want /data/up and 1024", cfg.Upload)
+	}
+}
+
+func TestLoadConfigRejectsBadUploadSize(t *testing.T) {
+	setEnv(t, map[string]string{"DB_DSN": testDSN, "UPLOAD_MAX_BYTES": "0"})
+
+	if _, err := Load(); err == nil {
+		t.Fatal("Load() accepted UPLOAD_MAX_BYTES=0")
 	}
 }
