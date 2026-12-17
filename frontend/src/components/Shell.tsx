@@ -8,6 +8,7 @@ export function Shell({ children }: { children?: React.ReactNode }) {
   const session = useSession()
   const queryClient = useQueryClient()
   const navigate = useNavigate()
+  const role = session.data?.role
 
   async function logout() {
     await api.logout().catch(() => undefined)
@@ -27,10 +28,19 @@ export function Shell({ children }: { children?: React.ReactNode }) {
           CampLib
         </Link>
         <div className="topbar-user">
-          <Link to="/jogos/novo" className="button">
-            Novo jogo
+          {role !== 'outsider' && (
+            <Link to="/jogos/novo" className="button">
+              Novo jogo
+            </Link>
+          )}
+          {role === 'admin' && (
+            <Link to="/admin" className="topbar-link">
+              Administração
+            </Link>
+          )}
+          <Link to="/conta" className="topbar-link">
+            Conta
           </Link>
-          <span>{session.data?.name}</span>
           <button type="button" className="button quiet" onClick={logout}>
             Sair
           </button>
