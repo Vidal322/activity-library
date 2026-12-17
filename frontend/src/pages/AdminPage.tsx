@@ -70,52 +70,54 @@ function MembersSection({ selfId }: { selfId: string }) {
                   <span className="admin-email">{member.email}</span>
                 </td>
                 <td data-label="Função">{isAdmin ? 'Administrador' : 'Membro'}</td>
-                <td className="admin-actions">
-                  {member.id === selfId ? (
-                    <span className="admin-note">és tu</span>
-                  ) : asking ? (
-                    <>
-                      <span>
-                        {asking === 'remove'
-                          ? `Remover ${member.name}?`
-                          : isAdmin
-                            ? `Tirar a função de administrador a ${member.name}?`
-                            : `Tornar ${member.name} administrador?`}
-                      </span>
-                      <button
-                        type="button"
-                        className="button primary"
-                        disabled={change.isPending}
-                        onClick={() => change.mutate({ member, action: asking })}
-                      >
-                        Confirmar
-                      </button>
-                      <button
-                        type="button"
-                        className="button quiet"
-                        onClick={() => setPending(null)}
-                      >
-                        Cancelar
-                      </button>
-                    </>
-                  ) : (
-                    <>
-                      <button
-                        type="button"
-                        className="button"
-                        onClick={() => setPending({ id: member.id, action: 'role' })}
-                      >
-                        {isAdmin ? 'Tornar membro' : 'Tornar administrador'}
-                      </button>
-                      <button
-                        type="button"
-                        className="button quiet"
-                        onClick={() => setPending({ id: member.id, action: 'remove' })}
-                      >
-                        Remover
-                      </button>
-                    </>
-                  )}
+                <td>
+                  <div className="admin-actions">
+                    {member.id === selfId ? (
+                      <span className="admin-note">és tu</span>
+                    ) : asking ? (
+                      <>
+                        <span>
+                          {asking === 'remove'
+                            ? `Remover ${member.name}?`
+                            : isAdmin
+                              ? `Tirar a função de administrador a ${member.name}?`
+                              : `Tornar ${member.name} administrador?`}
+                        </span>
+                        <button
+                          type="button"
+                          className="button primary"
+                          disabled={change.isPending}
+                          onClick={() => change.mutate({ member, action: asking })}
+                        >
+                          Confirmar
+                        </button>
+                        <button
+                          type="button"
+                          className="button quiet"
+                          onClick={() => setPending(null)}
+                        >
+                          Cancelar
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          className="button"
+                          onClick={() => setPending({ id: member.id, action: 'role' })}
+                        >
+                          {isAdmin ? 'Tornar membro' : 'Tornar administrador'}
+                        </button>
+                        <button
+                          type="button"
+                          className="button quiet"
+                          onClick={() => setPending({ id: member.id, action: 'remove' })}
+                        >
+                          Remover
+                        </button>
+                      </>
+                    )}
+                  </div>
                 </td>
               </tr>
             )
