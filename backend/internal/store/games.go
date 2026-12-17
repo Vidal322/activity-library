@@ -725,6 +725,10 @@ func CreateDraft(
 	}
 	defer tx.Rollback(ctx)
 
+	if err := lockImages(ctx, tx, derefImage(draft.Image)); err != nil {
+		return GameDetail{}, err
+	}
+
 	var gameID string
 	err = tx.QueryRow(ctx, createDraftQuery,
 		draft.Title, draft.Description, draft.Image,
@@ -779,6 +783,10 @@ func CreateVariant(
 		return GameDetail{}, classify(err)
 	}
 	defer tx.Rollback(ctx)
+
+	if err := lockImages(ctx, tx, derefImage(draft.Image)); err != nil {
+		return GameDetail{}, err
+	}
 
 	if err := requireVisibleGame(ctx, tx, originalID, authorID); err != nil {
 		return GameDetail{}, err
@@ -869,13 +877,28 @@ func EditGame(
 	WHERE g.id = @game_id
 	  AND ` + gameAuthorship
 
-	tag, err := pool.Exec(ctx, query, args)
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return GameDetail{}, classify(err)
+	}
+	defer tx.Rollback(ctx)
+
+	image, _ := edit.Image.Get()
+	if err := lockImages(ctx, tx, image); err != nil {
+		return GameDetail{}, err
+	}
+
+	tag, err := tx.Exec(ctx, query, args)
 	if err != nil {
 		return GameDetail{}, classifyInUse(err)
 	}
 
 	if tag.RowsAffected() == 0 {
 		return GameDetail{}, ErrNotFound
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return GameDetail{}, classify(err)
 	}
 
 	return GetGameByID(ctx, pool, gameID, userID)
@@ -1006,6 +1029,16 @@ func EditGameBlocks(
 	defer tx.Rollback(ctx)
 
 	if err := authorizeGameWrite(ctx, tx, gameID, userID); err != nil {
+		return GameDetail{}, err
+	}
+
+	var images []string
+	for _, b := range blocks {
+		if b.Type == "image" {
+			images = append(images, b.Content)
+		}
+	}
+	if err := lockImages(ctx, tx, images...); err != nil {
 		return GameDetail{}, err
 	}
 
@@ -1407,6 +1440,41 @@ var duplicateGameCopyQueries = []string{
 	 SELECT $2, type, content, position FROM blocks WHERE game_id = $1`,
 }
 
+const gameImagesQuery = `
+	SELECT image FROM games WHERE id = $1 AND image IS NOT NULL
+	UNION ALL
+	SELECT content FROM blocks WHERE game_id = $1 AND type = 'image'`
+
+func lockSourceImages(ctx context.Context, tx pgx.Tx, gameID string) error {
+	locked := map[string]bool{}
+
+	for {
+		rows, err := tx.Query(ctx, gameImagesQuery, gameID)
+		if err != nil {
+			return classify(err)
+		}
+		urls, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			return classify(err)
+		}
+
+		var fresh []string
+		for _, url := range urls {
+			if !locked[url] {
+				locked[url] = true
+				fresh = append(fresh, url)
+			}
+		}
+		if len(fresh) == 0 {
+			return nil
+		}
+
+		if err := lockImages(ctx, tx, fresh...); err != nil {
+			return err
+		}
+	}
+}
+
 func DuplicateGame(
 	ctx context.Context,
 	pool *pgxpool.Pool,
@@ -1418,6 +1486,10 @@ func DuplicateGame(
 		return GameDetail{}, classify(err)
 	}
 	defer tx.Rollback(ctx)
+
+	if err := lockSourceImages(ctx, tx, gameID); err != nil {
+		return GameDetail{}, err
+	}
 
 	var copyID string
 	err = tx.QueryRow(ctx, duplicateGameQuery, pgx.StrictNamedArgs{
