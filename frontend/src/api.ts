@@ -2,6 +2,7 @@ export class ApiError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    readonly details: string[] = [],
   ) {
     super(message)
   }
@@ -20,7 +21,11 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
       data && typeof data === 'object' && 'error' in data && typeof data.error === 'string'
         ? data.error
         : `HTTP ${res.status}`
-    throw new ApiError(res.status, message)
+    const details =
+      data && typeof data === 'object' && 'details' in data && Array.isArray(data.details)
+        ? data.details.filter((d): d is string => typeof d === 'string')
+        : []
+    throw new ApiError(res.status, message, details)
   }
   return data as T
 }
@@ -242,6 +247,12 @@ export const api = {
     request<GameDetail>(`/games/${id}/materials`, {
       method: 'PUT',
       body: JSON.stringify({ materials }),
+    }),
+  publish: (id: string) => request<GameDetail>(`/games/${id}/publish`, { method: 'POST' }),
+  createVariation: (originalId: string, input: GameDraftInput) =>
+    request<GameDetail>(`/games/${originalId}/variants`, {
+      method: 'POST',
+      body: JSON.stringify(input),
     }),
   setBlocks: (id: string, blocks: { type: BlockType; content: string }[]) =>
     request<GameDetail>(`/games/${id}/blocks`, {
