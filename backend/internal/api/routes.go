@@ -55,12 +55,15 @@ func (s *Server) routes() http.Handler {
 				r.Put("/games/{id}/categories", s.handleEditGameCategories)
 				r.Put("/games/{id}/locations", s.handleEditGameLocations)
 				r.Put("/games/{id}/materials", s.handleEditGameMaterials)
+				r.Post("/games/parse", s.handleParseGame)
+				r.Post("/games/{id}/duplicate", s.handleDuplicateGame)
 				r.Post("/games/{id}/variants", s.handleCreateVariant)
 				r.Post("/games/{id}/publish", s.handlePublishGame)
 				r.Post("/games/{id}/unpublish", s.handleUnpublishGame)
 				r.Get("/categories", s.handleCategoriesList)
 				r.Get("/locations", s.handleLocationsList)
 				r.Get("/materials", s.handleMaterialsList)
+				r.Post("/materials", s.handleCreateMaterial)
 				r.Get("/users/{id}", s.handleGetUser)
 
 				r.Group(func(r chi.Router) {

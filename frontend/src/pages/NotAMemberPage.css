@@ -1,0 +1,30 @@
+.outsider {
+  max-width: 36rem;
+  margin: 0 auto;
+  padding: var(--space-6) 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-4);
+}
+
+.outsider h1 {
+  font-size: var(--step-3);
+}
+
+.outsider form {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-4);
+  width: 100%;
+}
+
+.outsider .field {
+  width: 100%;
+}
+
+.outsider textarea.input {
+  padding: var(--space-2) var(--space-3);
+  resize: vertical;
+}

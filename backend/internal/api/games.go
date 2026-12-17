@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Vidal322/activity-library/internal/optional"
+	"github.com/Vidal322/activity-library/internal/parse"
 	"github.com/Vidal322/activity-library/internal/store"
 )
 
@@ -21,18 +22,20 @@ type gameAuthor struct {
 }
 
 type gameSummary struct {
-	ID              string       `json:"id"`
-	Title           string       `json:"title"`
-	Description     string       `json:"description"`
-	Image           *string      `json:"image"`
-	MinParticipants *int32       `json:"min_participants"`
-	MaxParticipants *int32       `json:"max_participants"`
-	DurationMin     *int32       `json:"duration_min"`
-	DurationMax     *int32       `json:"duration_max"`
-	NoMaterials     bool         `json:"no_materials"`
-	PublishState    string       `json:"publish_state"`
-	OriginalID      *string      `json:"original_id"`
-	Authors         []gameAuthor `json:"authors"`
+	ID              string         `json:"id"`
+	Title           string         `json:"title"`
+	Description     string         `json:"description"`
+	Image           *string        `json:"image"`
+	MinParticipants *int32         `json:"min_participants"`
+	MaxParticipants *int32         `json:"max_participants"`
+	DurationMin     *int32         `json:"duration_min"`
+	DurationMax     *int32         `json:"duration_max"`
+	NoMaterials     bool           `json:"no_materials"`
+	PublishState    string         `json:"publish_state"`
+	OriginalID      *string        `json:"original_id"`
+	VariationCount  int32          `json:"variation_count"`
+	Authors         []gameAuthor   `json:"authors"`
+	Categories      []gameCategory `json:"categories"`
 }
 
 // gamesListResponse carries the page and the cursor that reaches the next one.
@@ -50,6 +53,8 @@ func newGameSummary(g store.Game) gameSummary {
 	}
 
 	return gameSummary{
+		Categories:      newGameCategories(g.Categories),
+		VariationCount:  g.VariationCount,
 		ID:              g.ID,
 		Title:           g.Title,
 		Description:     g.Description,
@@ -108,16 +113,16 @@ type gameSpine struct {
 // spine fields, and adds the game's own spine and the associations.
 type gameDetail struct {
 	gameSummary
-	Own        gameSpine      `json:"own"`
-	Categories []gameCategory `json:"categories"`
-	Locations  []gameLocation `json:"locations"`
-	Materials  []gameMaterial `json:"materials"`
-	Blocks     []gameBlock    `json:"blocks"`
+	Own        gameSpine       `json:"own"`
+	Locations  []gameLocation  `json:"locations"`
+	Materials  []gameMaterial  `json:"materials"`
+	Blocks     []gameBlock     `json:"blocks"`
+	Variations []gameVariation `json:"variations"`
 }
 
-func newGameDetail(g store.GameDetail) gameDetail {
-	categories := make([]gameCategory, 0, len(g.Categories))
-	for _, c := range g.Categories {
+func newGameCategories(in []store.GameCategory) []gameCategory {
+	categories := make([]gameCategory, 0, len(in))
+	for _, c := range in {
 		categories = append(categories, gameCategory{
 			ID:           c.ID,
 			Name:         c.Name,
@@ -126,6 +131,37 @@ func newGameDetail(g store.GameDetail) gameDetail {
 			DisplayOrder: c.DisplayOrder,
 			FamilyID:     c.FamilyID,
 			FamilyName:   c.FamilyName,
+		})
+	}
+
+	return categories
+}
+
+type gameVariation struct {
+	ID              string `json:"id"`
+	Title           string `json:"title"`
+	Description     string `json:"description"`
+	MinParticipants *int32 `json:"min_participants"`
+	MaxParticipants *int32 `json:"max_participants"`
+	DurationMin     *int32 `json:"duration_min"`
+	DurationMax     *int32 `json:"duration_max"`
+	NoMaterials     bool   `json:"no_materials"`
+	PublishState    string `json:"publish_state"`
+}
+
+func newGameDetail(g store.GameDetail) gameDetail {
+	variations := make([]gameVariation, 0, len(g.Variations))
+	for _, v := range g.Variations {
+		variations = append(variations, gameVariation{
+			ID:              v.ID,
+			Title:           v.Title,
+			Description:     v.Description,
+			MinParticipants: v.MinParticipants,
+			MaxParticipants: v.MaxParticipants,
+			DurationMin:     v.DurationMin,
+			DurationMax:     v.DurationMax,
+			NoMaterials:     v.NoMaterials,
+			PublishState:    v.PublishState,
 		})
 	}
 
@@ -162,7 +198,7 @@ func newGameDetail(g store.GameDetail) gameDetail {
 			DurationMin:     g.OwnDurationMin,
 			DurationMax:     g.OwnDurationMax,
 		},
-		Categories: categories,
+		Variations: variations,
 		Locations:  locations,
 		Materials:  materials,
 		Blocks:     blocks,
@@ -419,6 +455,124 @@ func (s *Server) handleCreateVariant(w http.ResponseWriter, r *http.Request) {
 
 	if err := writeJSON(w, http.StatusCreated, newGameDetail(game)); err != nil {
 		loggerFrom(r.Context()).Error("Failed to write create variant response", "error", err)
+	}
+}
+
+type parseGameRequest struct {
+	Text string `json:"text"`
+}
+
+const maxParseText = 50000
+
+type parsedMaterial struct {
+	Name                   string  `json:"name"`
+	QuantityBase           int     `json:"quantity_base"`
+	QuantityPerParticipant int     `json:"quantity_per_participant"`
+	Optional               bool    `json:"optional"`
+	MaterialID             *string `json:"material_id"`
+}
+
+type parsedBlock struct {
+	Type    string `json:"type"`
+	Content string `json:"content"`
+}
+
+type parseGameResponse struct {
+	Title           string           `json:"title"`
+	Description     string           `json:"description"`
+	DurationMin     *int             `json:"duration_min"`
+	DurationMax     *int             `json:"duration_max"`
+	MinParticipants *int             `json:"min_participants"`
+	MaxParticipants *int             `json:"max_participants"`
+	Materials       []parsedMaterial `json:"materials"`
+	Blocks          []parsedBlock    `json:"blocks"`
+}
+
+func (s *Server) handleParseGame(w http.ResponseWriter, r *http.Request) {
+	var req parseGameRequest
+	if err := readJSON(w, r, &req); err != nil {
+		s.writeBadRequest(w, err.Error())
+		return
+	}
+
+	switch {
+	case strings.TrimSpace(req.Text) == "":
+		s.writeUnprocessable(w, "text is required")
+		return
+
+	case utf8.RuneCountInString(req.Text) > maxParseText:
+		s.writeUnprocessable(w, fmt.Sprintf("text must not be longer than %d characters", maxParseText))
+		return
+	}
+
+	existing, err := store.ListMaterials(r.Context(), s.pool)
+	if err != nil {
+		s.writeStoreError(w, r, err)
+		return
+	}
+
+	known := make([]parse.KnownMaterial, 0, len(existing))
+	for _, m := range existing {
+		known = append(known, parse.KnownMaterial{ID: m.ID, Name: m.Name})
+	}
+
+	proposal := parse.Text(req.Text)
+
+	body := parseGameResponse{
+		Title:           proposal.Title,
+		Description:     proposal.Description,
+		DurationMin:     proposal.DurationMin,
+		DurationMax:     proposal.DurationMax,
+		MinParticipants: proposal.MinParticipants,
+		MaxParticipants: proposal.MaxParticipants,
+		Materials:       make([]parsedMaterial, 0, len(proposal.Materials)),
+		Blocks:          make([]parsedBlock, 0, len(proposal.Blocks)),
+	}
+
+	for _, m := range proposal.Materials {
+		body.Materials = append(body.Materials, parsedMaterial{
+			Name:                   m.Name,
+			QuantityBase:           m.QuantityBase,
+			QuantityPerParticipant: m.QuantityPerParticipant,
+			Optional:               m.Optional,
+			MaterialID:             parse.MatchMaterial(m.Name, known),
+		})
+	}
+
+	for _, b := range proposal.Blocks {
+		body.Blocks = append(body.Blocks, parsedBlock{Type: b.Type, Content: b.Content})
+	}
+
+	if err := writeJSON(w, http.StatusOK, body); err != nil {
+		loggerFrom(r.Context()).Error("Failed to write parse game response", "error", err)
+	}
+}
+
+func (s *Server) handleDuplicateGame(w http.ResponseWriter, r *http.Request) {
+	userID, ok := userIDFromContext(r.Context())
+	if !ok {
+		s.writeUnauthorized(w, msgNotAuthenticated)
+		return
+	}
+
+	gameID := chi.URLParam(r, "id")
+
+	var parsed pgtype.UUID
+	if err := parsed.Scan(gameID); err != nil {
+		s.writeBadRequest(w, "malformed game id")
+		return
+	}
+
+	game, err := store.DuplicateGame(r.Context(), s.pool, gameID, userID)
+	if err != nil {
+		s.writeStoreError(w, r, err)
+		return
+	}
+
+	w.Header().Set("Location", apiPrefix+"/games/"+game.ID)
+
+	if err := writeJSON(w, http.StatusCreated, newGameDetail(game)); err != nil {
+		loggerFrom(r.Context()).Error("Failed to write duplicate game response", "error", err)
 	}
 }
 
@@ -880,7 +1034,7 @@ func publishPreconditions(game store.GameDetail) []string {
 	if len(game.Blocks) == 0 {
 		failures = append(failures, "a published game needs at least one block")
 	}
-	if len(game.Categories) == 0 {
+	if len(game.Categories) == 0 && game.OriginalID == nil {
 		failures = append(failures, "a published game needs at least one category")
 	}
 	if strings.TrimSpace(game.Description) == "" {

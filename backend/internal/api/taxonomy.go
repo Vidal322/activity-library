@@ -1,7 +1,10 @@
 package api
 
 import (
+	"fmt"
 	"net/http"
+	"strings"
+	"unicode/utf8"
 
 	"github.com/Vidal322/activity-library/internal/store"
 )
@@ -120,5 +123,52 @@ func (s *Server) handleMaterialsList(w http.ResponseWriter, r *http.Request) {
 
 	if err := writeJSON(w, http.StatusOK, newMaterialsResponse(materials)); err != nil {
 		loggerFrom(r.Context()).Error("Failed to write materials list response", "error", err)
+	}
+}
+
+type createMaterialRequest struct {
+	Name        string `json:"name"`
+	Description string `json:"description"`
+}
+
+const maxMaterialName = 200
+
+func (req createMaterialRequest) validate() string {
+	switch {
+	case req.Name == "":
+		return "name is required"
+
+	case utf8.RuneCountInString(req.Name) > maxMaterialName:
+		return fmt.Sprintf("name must not be longer than %d characters", maxMaterialName)
+	}
+
+	return ""
+}
+
+func (s *Server) handleCreateMaterial(w http.ResponseWriter, r *http.Request) {
+	var req createMaterialRequest
+	if err := readJSON(w, r, &req); err != nil {
+		s.writeBadRequest(w, err.Error())
+		return
+	}
+
+	req.Name = strings.TrimSpace(req.Name)
+	req.Description = strings.TrimSpace(req.Description)
+
+	if msg := req.validate(); msg != "" {
+		s.writeUnprocessable(w, msg)
+		return
+	}
+
+	created, err := store.CreateMaterial(r.Context(), s.pool, req.Name, req.Description)
+	if err != nil {
+		s.writeStoreError(w, r, err)
+		return
+	}
+
+	body := material{ID: created.ID, Name: created.Name, Description: created.Description}
+
+	if err := writeJSON(w, http.StatusCreated, body); err != nil {
+		loggerFrom(r.Context()).Error("Failed to write create material response", "error", err)
 	}
 }

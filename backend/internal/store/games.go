@@ -31,6 +31,8 @@ type Game struct {
 
 	OriginalID *string `db:"original_id"`
 
+	VariationCount int32 `db:"variation_count"`
+
 	OwnMinParticipants *int32 `db:"own_min_participants"`
 	OwnMaxParticipants *int32 `db:"own_max_participants"`
 	OwnDurationMin     *int32 `db:"own_duration_min"`
@@ -40,7 +42,8 @@ type Game struct {
 	// cursor. It is not part of the card the client renders.
 	CreatedAt time.Time `db:"created_at"`
 	// Field not in db, the tag warns pgx about it
-	Authors []GameAuthor `db:"-"`
+	Authors    []GameAuthor   `db:"-"`
+	Categories []GameCategory `db:"-"`
 }
 
 type GameAuthor struct {
@@ -73,6 +76,12 @@ const gameColumns = `
 	       s.min_participants, s.max_participants,
 	       s.duration_min, s.duration_max,
 	       g.no_materials, g.publish_state, g.original_id, g.created_at,
+	       (SELECT count(*)::int FROM games v
+	        WHERE v.original_id = g.id
+	          AND (v.publish_state = 'published' OR EXISTS (
+	                SELECT 1 FROM game_authors vga
+	                WHERE vga.game_id = v.id AND vga.user_id = @viewer_id::uuid)))
+	           AS variation_count,
 	       g.min_participants AS own_min_participants,
 	       g.max_participants AS own_max_participants,
 	       g.duration_min AS own_duration_min,
@@ -89,6 +98,7 @@ const gameSource = `
 	) s`
 
 const gameFilters = `
+	  AND g.original_id IS NULL
 	  AND (
 	        SELECT count(*) FROM game_categories gc
 	        WHERE gc.game_id = g.id AND gc.category_id = ANY(@category_ids::uuid[])
@@ -234,6 +244,55 @@ func authorsByGame(
 	return byGame, nil
 }
 
+func attachCategories(ctx context.Context, pool *pgxpool.Pool, games []Game) error {
+	if len(games) == 0 {
+		return nil
+	}
+
+	ids := make([]string, len(games))
+	for i, g := range games {
+		ids[i] = g.ID
+	}
+
+	rows, err := pool.Query(ctx, gamesCategoriesQuery, ids)
+	if err != nil {
+		return classify(err)
+	}
+
+	type row struct {
+		GameID string `db:"game_id"`
+		GameCategory
+	}
+
+	flat, err := pgx.CollectRows(rows, pgx.RowToStructByName[row])
+	if err != nil {
+		return classify(err)
+	}
+
+	byGame := make(map[string][]GameCategory, len(games))
+	for _, r := range flat {
+		byGame[r.GameID] = append(byGame[r.GameID], r.GameCategory)
+	}
+
+	for i := range games {
+		games[i].Categories = byGame[games[i].ID]
+		if games[i].Categories == nil {
+			games[i].Categories = []GameCategory{}
+		}
+	}
+
+	return nil
+}
+
+const gamesCategoriesQuery = `
+	SELECT gc.game_id, c.id, c.name, c.description, c.active, c.display_order,
+	       f.id AS family_id, f.name AS family_name
+	FROM game_categories gc
+	JOIN categories c ON c.id = gc.category_id
+	JOIN category_families f ON f.id = c.family_id
+	WHERE gc.game_id = ANY($1::uuid[])
+	ORDER BY gc.game_id, f.display_order, f.name, c.display_order, c.name`
+
 func attachAuthors(ctx context.Context, pool *pgxpool.Pool, games []Game) error {
 	if len(games) == 0 {
 		return nil
@@ -355,6 +414,10 @@ func ListGames(
 		return GameList{}, err
 	}
 
+	if err := attachCategories(ctx, pool, games); err != nil {
+		return GameList{}, err
+	}
+
 	return GameList{Games: games, Next: next}, nil
 }
 
@@ -472,11 +535,16 @@ type GameBlock struct {
 
 type GameDetail struct {
 	Game
-	Categories []GameCategory
 	Locations  []Location
 	Materials  []GameMaterial
 	Blocks     []GameBlock
+	Variations []Game
 }
+
+const getGameVariationsQuery = gameColumns + gameSource + `
+	WHERE g.original_id = @game_id
+	  AND` + gameVisibility + `
+	ORDER BY g.created_at, g.id`
 
 const getGameQuery = gameColumns + gameSource + `
 	WHERE g.id = @game_id
@@ -574,12 +642,30 @@ func GetGameByID(
 		return GameDetail{}, err
 	}
 
+	game.Categories = categories
+
+	rows, err := tx.Query(ctx, getGameVariationsQuery, pgx.StrictNamedArgs{
+		"game_id":   gameId,
+		"viewer_id": userId,
+	})
+	if err != nil {
+		return GameDetail{}, classify(err)
+	}
+
+	variations, err := pgx.CollectRows(rows, pgx.RowToStructByName[Game])
+	if err != nil {
+		return GameDetail{}, classify(err)
+	}
+	if variations == nil {
+		variations = []Game{}
+	}
+
 	return GameDetail{
 		Game:       game,
-		Categories: categories,
 		Locations:  locations,
 		Materials:  materials,
 		Blocks:     blocks,
+		Variations: variations,
 	}, nil
 }
 
@@ -1294,4 +1380,59 @@ func UnpublishGame(
 	userID string,
 ) (GameDetail, error) {
 	return setPublishState(ctx, pool, gameID, userID, "draft")
+}
+
+const duplicateGameQuery = `
+	INSERT INTO games (
+		title, description, image,
+		min_participants, max_participants, duration_min, duration_max,
+		no_materials, publish_state)
+	SELECT g.title || ' (cópia)', g.description, g.image,
+	       s.min_participants, s.max_participants, s.duration_min, s.duration_max,
+	       g.no_materials, 'draft'
+	` + gameSource + `
+	WHERE g.id = @game_id
+	  AND` + gameVisibility + `
+	RETURNING id`
+
+var duplicateGameCopyQueries = []string{
+	`INSERT INTO game_categories (game_id, category_id)
+	 SELECT $2, category_id FROM game_categories WHERE game_id = $1`,
+	`INSERT INTO game_locations (game_id, location_id)
+	 SELECT $2, location_id FROM game_locations WHERE game_id = $1`,
+	`INSERT INTO game_materials (game_id, material_id, quantity_base, quantity_per_participant, optional)
+	 SELECT $2, material_id, quantity_base, quantity_per_participant, optional
+	 FROM game_materials WHERE game_id = $1`,
+	`INSERT INTO blocks (game_id, type, content, position)
+	 SELECT $2, type, content, position FROM blocks WHERE game_id = $1`,
+}
+
+func DuplicateGame(
+	ctx context.Context,
+	pool *pgxpool.Pool,
+	gameID string,
+	authorID string,
+) (GameDetail, error) {
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return GameDetail{}, classify(err)
+	}
+	defer tx.Rollback(ctx)
+
+	var copyID string
+	err = tx.QueryRow(ctx, duplicateGameQuery, pgx.StrictNamedArgs{
+		"game_id":   gameID,
+		"viewer_id": authorID,
+	}).Scan(&copyID)
+	if err != nil {
+		return GameDetail{}, classify(err)
+	}
+
+	for _, query := range duplicateGameCopyQueries {
+		if _, err := tx.Exec(ctx, query, gameID, copyID); err != nil {
+			return GameDetail{}, classify(err)
+		}
+	}
+
+	return creditAuthor(ctx, pool, tx, copyID, authorID)
 }

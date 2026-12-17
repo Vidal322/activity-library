@@ -85,5 +85,9 @@ func SearchGames(
 		return GameSearch{}, err
 	}
 
+	if err := attachCategories(ctx, pool, games); err != nil {
+		return GameSearch{}, err
+	}
+
 	return GameSearch{Games: games, NextOffset: next}, nil
 }

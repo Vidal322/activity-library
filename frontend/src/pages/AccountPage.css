@@ -1,0 +1,42 @@
+.account {
+  max-width: 36rem;
+  margin: 0 auto;
+}
+
+.account h1 {
+  font-size: var(--step-3);
+}
+
+.account-who {
+  color: var(--ink-soft);
+  margin-top: var(--space-1);
+}
+
+.account-section {
+  margin-top: var(--space-6);
+  padding-top: var(--space-4);
+  border-top: 2px solid var(--ink);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.account-section h2 {
+  font-size: var(--step-2);
+}
+
+.account-section form {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.account-section .field {
+  width: 100%;
+}
+
+.button.danger {
+  border-color: var(--danger);
+  color: var(--danger);
+}

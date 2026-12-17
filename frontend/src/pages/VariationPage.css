@@ -1,0 +1,97 @@
+.variation {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-6);
+  align-items: start;
+}
+
+.variation .rules-page {
+  max-width: none;
+  margin: 0;
+}
+
+.variation-original {
+  padding-left: var(--space-5);
+  border-left: 1px solid var(--rule);
+  order: -1;
+}
+
+.variation-original h2 {
+  margin-bottom: var(--space-3);
+  font-size: var(--step-1);
+}
+
+.variation-original-numbers {
+  color: var(--ink-soft);
+}
+
+.variation-spine {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.variation-spine legend {
+  padding: 0;
+  margin-bottom: var(--space-3);
+  font-weight: 700;
+}
+
+.variation-pair {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-4);
+}
+
+.variation-label {
+  font-weight: 700;
+}
+
+.variation-range {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--ink-soft);
+}
+
+.variation-range .input {
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
+}
+
+.variation-range span:last-child {
+  flex: none;
+}
+
+.variation-textarea {
+  padding: var(--space-3);
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.variation-rules h2 {
+  margin-bottom: var(--space-2);
+  font-size: var(--step-1);
+}
+
+@media (max-width: 56rem) {
+  .variation {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .variation-original {
+    order: 0;
+    padding-left: 0;
+    padding-top: var(--space-5);
+    border-left: 0;
+    border-top: 1px solid var(--rule);
+  }
+}
+
+.variation-original img {
+  max-height: 14rem;
+  max-width: 100%;
+  object-fit: contain;
+}

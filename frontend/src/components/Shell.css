@@ -1,0 +1,77 @@
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-5);
+  border-bottom: 2px solid var(--ink);
+}
+
+.wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-family: var(--display);
+  font-size: var(--step-1);
+  font-weight: 750;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.wordmark svg {
+  width: 1.4em;
+  height: 1.4em;
+  fill: var(--marker);
+  stroke: var(--ink);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+}
+
+.topbar-user {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  color: var(--ink-soft);
+}
+
+.shell-main {
+  padding: var(--space-5);
+  max-width: 82rem;
+  margin: 0 auto;
+}
+
+@media (max-width: 40rem) {
+  .topbar {
+    padding: var(--space-3) var(--space-4);
+  }
+
+  .topbar {
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  .topbar-user {
+    flex-wrap: nowrap;
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .topbar-user .button.quiet {
+    padding: 0;
+  }
+
+  .shell-main {
+    padding: var(--space-4);
+  }
+}
+
+.wordmark svg .door {
+  fill: var(--ink);
+}
+
+.topbar-link {
+  color: var(--ink-soft);
+  padding: var(--space-2);
+}

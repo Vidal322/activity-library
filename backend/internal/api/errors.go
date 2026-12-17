@@ -30,6 +30,7 @@ var conflictMessages = map[string]string{
 	"categories_family_name_key":           "a category with that name already exists in this family",
 	"locations_name_key":                   "a location with that name already exists",
 	"materials_name_key":                   "a material with that name already exists",
+	"materials_name_lower_key":             "a material with that name already exists",
 	"blocks_game_position_key":             "another block already occupies that position",
 	"game_authors_pkey":                    "that user is already an author of this game",
 	"game_categories_pkey":                 "that category is already on this game",

@@ -1,0 +1,61 @@
+.login {
+  min-height: 100dvh;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 26rem);
+  align-items: center;
+  gap: var(--space-7);
+  padding: var(--space-6);
+  max-width: 64rem;
+  margin: 0 auto;
+}
+
+.login-mark svg {
+  width: 100%;
+  max-width: 22rem;
+  fill: var(--marker);
+  stroke: var(--ink);
+  stroke-width: 1.2;
+  stroke-linejoin: round;
+}
+
+.login-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.login-form h1 {
+  font-size: var(--step-4);
+}
+
+.login-lede {
+  color: var(--ink-soft);
+  font-size: var(--step-1);
+  margin-bottom: var(--space-2);
+}
+
+@media (max-width: 48rem) {
+  .login {
+    grid-template-columns: 1fr;
+    gap: var(--space-5);
+    padding: var(--space-5);
+    align-content: start;
+  }
+
+  .login-mark svg {
+    max-width: 5rem;
+  }
+}
+
+.login-mark svg .door {
+  fill: var(--ink);
+}
+
+.login-switch {
+  color: var(--ink-soft);
+}
+
+.field-hint {
+  color: var(--ink-soft);
+  font-size: var(--step--1);
+}
