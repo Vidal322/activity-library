@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -1509,13 +1510,21 @@ func DuplicateGame(
 	return creditAuthor(ctx, pool, tx, copyID, authorID)
 }
 
-const deleteGameFamilyQuery = `
-	SELECT id, image FROM games
-	WHERE id = @game_id OR original_id = @game_id`
+const lockGameFamilyQuery = `
+	SELECT id FROM games
+	WHERE id = @game_id OR original_id = @game_id
+	ORDER BY id
+	FOR UPDATE`
 
-const deleteGameImageBlocksQuery = `
+const deleteGamesQuery = `
+	WITH deleted AS (
+		DELETE FROM games WHERE id = ANY(@ids::uuid[])
+		RETURNING id, image
+	)
+	SELECT image FROM deleted WHERE image IS NOT NULL
+	UNION ALL
 	SELECT content FROM blocks
-	WHERE type = 'image' AND game_id = ANY(@ids)`
+	WHERE type = 'image' AND game_id IN (SELECT id FROM deleted)`
 
 func DeleteGame(
 	ctx context.Context,
@@ -1529,55 +1538,29 @@ func DeleteGame(
 	}
 	defer tx.Rollback(ctx)
 
-	rows, err := tx.Query(ctx, deleteGameFamilyQuery, pgx.StrictNamedArgs{"game_id": gameID})
+	rows, err := tx.Query(ctx, lockGameFamilyQuery, pgx.StrictNamedArgs{"game_id": gameID})
+	if err != nil {
+		return nil, classify(err)
+	}
+	family, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	if err != nil {
 		return nil, classify(err)
 	}
 
-	var ids []string
-	var images []string
-	found := false
-	for rows.Next() {
-		var id string
-		var image *string
-		if err := rows.Scan(&id, &image); err != nil {
-			rows.Close()
-			return nil, classify(err)
-		}
-		if id == gameID {
-			found = true
-		}
-		ids = append(ids, id)
-		if image != nil {
-			images = append(images, *image)
-		}
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return nil, classify(err)
-	}
-
-	if !found {
+	if !slices.Contains(family, gameID) {
 		return nil, ErrNotFound
 	}
-	if len(ids) > 1 && !withVariations {
+
+	if !withVariations && len(family) > 1 {
 		return nil, constraintErr("games_has_variations", ErrInUse)
 	}
 
-	blockRows, err := tx.Query(ctx, deleteGameImageBlocksQuery, pgx.StrictNamedArgs{"ids": ids})
+	rows, err = tx.Query(ctx, deleteGamesQuery, pgx.StrictNamedArgs{"ids": family})
 	if err != nil {
-		return nil, classify(err)
-	}
-	contents, err := pgx.CollectRows(blockRows, pgx.RowTo[string])
-	if err != nil {
-		return nil, classify(err)
-	}
-	images = append(images, contents...)
-
-	if _, err := tx.Exec(ctx, `DELETE FROM games WHERE original_id = $1`, gameID); err != nil {
 		return nil, classifyInUse(err)
 	}
-	if _, err := tx.Exec(ctx, `DELETE FROM games WHERE id = $1`, gameID); err != nil {
+	images, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
 		return nil, classifyInUse(err)
 	}
 
@@ -1588,9 +1571,42 @@ func DeleteGame(
 	return images, nil
 }
 
-func ImageInUse(ctx context.Context, pool *pgxpool.Pool, url string) (bool, error) {
+func ReleaseImages(
+	ctx context.Context,
+	pool *pgxpool.Pool,
+	urls []string,
+	remove func(url string),
+) error {
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return classify(err)
+	}
+	defer tx.Rollback(ctx)
+
+	if err := lockImages(ctx, tx, urls...); err != nil {
+		return err
+	}
+
+	for _, url := range urls {
+		used, err := ImageInUse(ctx, tx, url)
+		if err != nil {
+			return err
+		}
+		if !used {
+			remove(url)
+		}
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return classify(err)
+	}
+
+	return nil
+}
+
+func ImageInUse(ctx context.Context, db rowQuerier, url string) (bool, error) {
 	var used bool
-	err := pool.QueryRow(ctx, `
+	err := db.QueryRow(ctx, `
 		SELECT EXISTS (SELECT 1 FROM games WHERE image = $1)
 		    OR EXISTS (SELECT 1 FROM blocks WHERE type = 'image' AND content = $1)`,
 		url).Scan(&used)

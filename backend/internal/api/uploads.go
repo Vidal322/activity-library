@@ -176,25 +176,26 @@ func (s *Server) handleServeUpload(w http.ResponseWriter, r *http.Request) {
 func (s *Server) removeUploads(r *http.Request, urls []string) {
 	logger := loggerFrom(r.Context())
 
+	var removable []string
 	for _, url := range urls {
 		name, ok := strings.CutPrefix(url, uploadURLPrefix)
-		if !ok || !uploadNamePattern.MatchString(name) {
-			continue
+		if ok && uploadNamePattern.MatchString(name) {
+			removable = append(removable, url)
 		}
+	}
+	if len(removable) == 0 {
+		return
+	}
 
-		used, err := store.ImageInUse(r.Context(), s.pool, url)
-		if err != nil {
-			logger.Error("Failed to check whether an upload is still used", "error", err)
-			continue
-		}
-		if used {
-			continue
-		}
-
-		err = os.Remove(filepath.Join(s.config.Upload.Dir, name))
+	err := store.ReleaseImages(r.Context(), s.pool, removable, func(url string) {
+		name := strings.TrimPrefix(url, uploadURLPrefix)
+		err := os.Remove(filepath.Join(s.config.Upload.Dir, name))
 		if err != nil && !errors.Is(err, os.ErrNotExist) {
 			logger.Error("Failed to remove an upload", "error", err, "name", name)
 		}
+	})
+	if err != nil {
+		logger.Error("Failed to release the uploads of a deleted game", "error", err)
 	}
 }
 
