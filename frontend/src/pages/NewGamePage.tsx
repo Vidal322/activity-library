@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../api'
 import { describeError } from '../lib/errors'
 import './NewGamePage.css'
@@ -17,9 +17,13 @@ export function NewGamePage() {
     enabled: query !== '',
   })
 
+  const queryClient = useQueryClient()
   const duplicate = useMutation({
     mutationFn: api.duplicateGame,
-    onSuccess: (game) => navigate(`/jogos/${game.id}/editar`),
+    onSuccess: async (game) => {
+      await queryClient.invalidateQueries({ queryKey: ['games'] })
+      navigate(`/jogos/${game.id}/editar`)
+    },
   })
 
   const parse = useMutation({
