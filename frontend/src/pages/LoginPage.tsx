@@ -1,15 +1,15 @@
 import { useState, type FormEvent } from 'react'
-import { Navigate, useLocation, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { api, ApiError } from '../api'
 import { useSession } from '../session'
+import { rateLimitMessage } from '../lib/errors'
 import './LoginPage.css'
 
 function loginError(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.status === 401) return 'O email ou a palavra-passe não estão certos.'
-    if (error.status === 429)
-      return 'Demasiadas tentativas seguidas. Espera uns minutos e tenta outra vez.'
+    if (error.status === 429) return rateLimitMessage(error)
     if (error.status === 422) return 'Escreve o email e a palavra-passe.'
   }
   return 'Não foi possível ligar ao servidor. Tenta outra vez.'
@@ -25,7 +25,12 @@ export function LoginPage() {
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
 
-  const from = (location.state as { from?: { pathname: string; search: string } } | null)?.from
+  const state = location.state as {
+    from?: { pathname: string; search: string }
+    notice?: string
+  } | null
+  const from = state?.from
+  const notice = state?.notice
   const target = from ? from.pathname + from.search : '/'
 
   if (session.data) return <Navigate to={target} replace />
@@ -80,6 +85,7 @@ export function LoginPage() {
             required
           />
         </div>
+        {notice && <p role="status">{notice}</p>}
         {error && (
           <p className="error-text" role="alert">
             {error}
@@ -88,6 +94,9 @@ export function LoginPage() {
         <button className="button primary" type="submit" disabled={pending}>
           {pending ? 'A entrar…' : 'Entrar'}
         </button>
+        <p className="login-switch">
+          Ainda não tens conta? <Link to="/registar">Criar conta</Link>
+        </p>
       </form>
     </div>
   )

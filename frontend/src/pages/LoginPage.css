@@ -50,3 +50,12 @@
 .login-mark svg .door {
   fill: var(--ink);
 }
+
+.login-switch {
+  color: var(--ink-soft);
+}
+
+.field-hint {
+  color: var(--ink-soft);
+  font-size: var(--step--1);
+}

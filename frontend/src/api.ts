@@ -3,6 +3,7 @@ export class ApiError extends Error {
     readonly status: number,
     message: string,
     readonly details: string[] = [],
+    readonly retryAfter: number | null = null,
   ) {
     super(message)
   }
@@ -25,9 +26,35 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
       data && typeof data === 'object' && 'details' in data && Array.isArray(data.details)
         ? data.details.filter((d): d is string => typeof d === 'string')
         : []
-    throw new ApiError(res.status, message, details)
+    const retry = Number(res.headers.get('Retry-After'))
+    throw new ApiError(res.status, message, details, retry > 0 ? retry : null)
   }
   return data as T
+}
+
+export interface Member extends User {
+  email: string
+}
+
+export interface Invitation {
+  id: string
+  email: string
+  created_at: string
+  expires_at: string
+}
+
+export interface CreatedInvitation extends Invitation {
+  email_sent: boolean
+  accept_url?: string
+}
+
+export interface JoinRequest {
+  id: string
+  requester_id: string
+  requester_name: string
+  requester_email: string
+  message: string
+  created_at: string
 }
 
 export type Role = 'outsider' | 'member' | 'admin'
@@ -214,6 +241,38 @@ export const api = {
   me: () => request<User>('/auth/me'),
   login: (email: string, password: string) =>
     request<User>('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }),
+  signup: (name: string, email: string, password: string) =>
+    request<User>('/users', { method: 'POST', body: JSON.stringify({ name, email, password }) }),
+  lookupInvitation: (token: string) =>
+    request<{ email: string; expires_at: string }>('/invitations/lookup', {
+      method: 'POST',
+      body: JSON.stringify({ token }),
+    }),
+  acceptInvitation: (token: string, name: string, password: string) =>
+    request<User>('/invitations/accept', {
+      method: 'POST',
+      body: JSON.stringify({ token, name, password }),
+    }),
+  requestToJoin: (message: string) =>
+    request<unknown>('/joinrequests', { method: 'POST', body: JSON.stringify({ message }) }),
+  members: () => request<{ members: Member[] }>('/members'),
+  setRole: (id: string, role: 'member' | 'admin') =>
+    request<User>(`/members/${id}/role`, { method: 'PUT', body: JSON.stringify({ role }) }),
+  removeMember: (id: string) => request<User>(`/members/${id}`, { method: 'DELETE' }),
+  joinRequests: () => request<{ join_requests: JoinRequest[] }>('/joinrequests'),
+  decideJoinRequest: (id: string, decision: 'accept' | 'reject') =>
+    request<unknown>(`/joinrequests/${id}/${decision}`, { method: 'POST' }),
+  invitations: () => request<{ invitations: Invitation[] }>('/invitations'),
+  createInvitation: (email: string) =>
+    request<CreatedInvitation>('/invitations', { method: 'POST', body: JSON.stringify({ email }) }),
+  revokeInvitation: (id: string) =>
+    request<Invitation>(`/invitations/${id}/revoke`, { method: 'POST' }),
+  changePassword: (current_password: string, new_password: string) =>
+    request<void>('/auth/password', {
+      method: 'PUT',
+      body: JSON.stringify({ current_password, new_password }),
+    }),
+  deleteAccount: () => request<void>('/auth/me', { method: 'DELETE' }),
   logout: () => request<void>('/auth/logout', { method: 'POST' }),
   games: (filters: GameFilters, cursor?: string) =>
     request<GamePage>(`/games?${filtersToParams(filters, cursor)}`),

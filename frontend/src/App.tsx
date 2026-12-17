@@ -8,6 +8,8 @@ import { NewGamePage } from './pages/NewGamePage'
 import { GameFormPage } from './pages/GameFormPage'
 import { RulesPage } from './pages/RulesPage'
 import { NewVariationPage } from './pages/VariationPage'
+import { SignupPage } from './pages/SignupPage'
+import { InvitePage } from './pages/InvitePage'
 import { NotAMemberPage } from './pages/NotAMemberPage'
 
 function RequireMember({ children }: { children: React.ReactNode }) {
@@ -30,6 +32,9 @@ export function App() {
   return (
     <Routes>
       <Route path="/entrar" element={<LoginPage />} />
+      <Route path="/registar" element={<SignupPage />} />
+      <Route path="/invite" element={<InvitePage />} />
+      <Route path="/convite" element={<InvitePage />} />
       <Route
         element={
           <RequireMember>
