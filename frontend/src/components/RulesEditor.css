@@ -119,6 +119,56 @@
 
 .rule-section {
   position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--space-1);
+  background: var(--paper);
+}
+
+.rule-section > .rule-body,
+.rule-section > .rule-tools {
+  grid-column: 2;
+}
+
+.rule-grip {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  align-self: stretch;
+  width: 1.75rem;
+  padding: var(--space-2) 0 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink-soft);
+  cursor: grab;
+  touch-action: none;
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+
+.rule-grip svg {
+  fill: currentColor;
+}
+
+.rule-grip:hover {
+  color: var(--ink);
+}
+
+.rule-grip:focus-visible {
+  outline: 3px solid var(--lake);
+  outline-offset: -3px;
+}
+
+.rule-section.is-dragging {
+  z-index: 3;
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.rule-section.is-dragging .rule-grip {
+  cursor: grabbing;
 }
 
 .rule-tools {
@@ -185,6 +235,11 @@
 }
 
 @media (max-width: 40rem) {
+  .rule-grip {
+    width: 2.75rem;
+    margin-left: -0.5rem;
+  }
+
   .rule-tools {
     position: static;
     display: none;
