@@ -79,6 +79,10 @@ func run() error {
 		return fmt.Errorf("seed: %w", err)
 	}
 
+	if err := store.CopySeedImages(cfg.Upload.Dir); err != nil {
+		return fmt.Errorf("copy seed images: %w", err)
+	}
+
 	slog.Info("Seed complete")
 
 	return nil
