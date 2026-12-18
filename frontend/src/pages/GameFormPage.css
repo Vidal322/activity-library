@@ -87,8 +87,8 @@
   font-weight: 700;
 }
 
-.pill-new {
-  border-style: dashed;
+.pill.pill-new {
+  border: 1.5px dashed var(--ink);
 }
 
 .field .check {
