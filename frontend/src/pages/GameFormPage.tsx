@@ -1,18 +1,12 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import {
-  api,
-  type BlockType,
-  type GameDetail,
-  type GameDraftInput,
-  type MaterialInput,
-  type ParsedGame,
-} from '../api'
+import { api, type BlockType, type GameDetail, type GameDraftInput, type ParsedGame } from '../api'
 import { canEdit } from '../lib/rules'
 import { useSession } from '../session'
 import { describeError } from '../lib/errors'
-import { materialsToText, parseMaterialsText } from '../lib/materialsText'
+import { materialsToText, parseMaterialsText, resolveMaterialInputs } from '../lib/materialsText'
+import { MaterialsField } from '../components/MaterialsField'
 import { PhotoPicker } from '../components/PhotoPicker'
 import './GameFormPage.css'
 
@@ -29,6 +23,20 @@ interface FormValues {
   noMaterials: boolean
   image: string
 }
+
+const DURATION_PRESETS = [
+  { label: '10 min', min: '10', max: '10' },
+  { label: '15–20 min', min: '15', max: '20' },
+  { label: '20–30 min', min: '20', max: '30' },
+  { label: '45 min', min: '45', max: '45' },
+]
+
+const GROUP_PRESETS = [
+  { label: 'Até 10', min: '1', max: '10' },
+  { label: '10–20', min: '10', max: '20' },
+  { label: '20–30', min: '20', max: '30' },
+  { label: 'Mais de 30', min: '30', max: '' },
+]
 
 type Errors = Partial<Record<'title' | 'duration' | 'group', string>>
 
@@ -164,28 +172,7 @@ function GameForm({
         no_materials: values.noMaterials,
       }
 
-      const resolved = new Map<string, string>()
-      const inputs: MaterialInput[] = []
-      if (!values.noMaterials) {
-        for (const row of rows) {
-          let id = row.materialId
-          if (!id) {
-            const key = row.name.trim().toLowerCase()
-            id = resolved.get(key) ?? null
-            if (!id) {
-              id = (await api.createMaterial(row.name)).id
-              resolved.set(key, id)
-            }
-          }
-          if (inputs.some((m) => m.id === id)) continue
-          inputs.push({
-            id,
-            quantity_base: row.quantityBase,
-            quantity_per_participant: row.quantityPerParticipant,
-            optional: row.optional,
-          })
-        }
-      }
+      const inputs = values.noMaterials ? [] : await resolveMaterialInputs(rows)
 
       let id = savedId
       if (!id) {
@@ -281,6 +268,19 @@ function GameForm({
             />
             <span>min</span>
           </div>
+          <div className="step-chips">
+            {DURATION_PRESETS.map((p) => (
+              <button
+                key={p.label}
+                type="button"
+                className="chip"
+                aria-pressed={values.durationMin === p.min && values.durationMax === p.max}
+                onClick={() => setValues((v) => ({ ...v, durationMin: p.min, durationMax: p.max }))}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
           {errors.duration && <p className="error-text">{errors.duration}</p>}
         </fieldset>
 
@@ -303,6 +303,19 @@ function GameForm({
               onChange={(e) => set('groupMax', e.target.value.replace(/\D/g, ''))}
             />
             <span>crianças</span>
+          </div>
+          <div className="step-chips">
+            {GROUP_PRESETS.map((p) => (
+              <button
+                key={p.label}
+                type="button"
+                className="chip"
+                aria-pressed={values.groupMin === p.min && values.groupMax === p.max}
+                onClick={() => setValues((v) => ({ ...v, groupMin: p.min, groupMax: p.max }))}
+              >
+                {p.label}
+              </button>
+            ))}
           </div>
           {errors.group && <p className="error-text">{errors.group}</p>}
         </fieldset>
@@ -347,36 +360,16 @@ function GameForm({
       ))}
 
       <div className="field">
-        <label htmlFor="f-materials">Material</label>
-        <textarea
+        <MaterialsField
           id="f-materials"
-          className="input step-textarea"
-          rows={2}
-          disabled={values.noMaterials}
+          label="Material"
+          hint="Escreve à vontade, separado por vírgulas: 4 cordas, giz, uma venda por criança, apito (opcional)."
           value={values.materialsText}
-          onChange={(e) => set('materialsText', e.target.value)}
+          rows={rows}
+          known={materials.data?.materials}
+          disabled={values.noMaterials}
+          onChange={(v) => set('materialsText', v)}
         />
-        <p className="hint">
-          Escreve à vontade, separado por vírgulas: 4 cordas, giz, uma venda por criança, apito
-          (opcional).
-        </p>
-        {!values.noMaterials && rows.length > 0 && (
-          <ul className="material-rows" aria-label="Material reconhecido">
-            {rows.map((row, i) => (
-              <li key={i}>
-                <span className="material-qty">
-                  {row.quantityPerParticipant > 0 ? row.quantityPerParticipant : row.quantityBase}
-                </span>
-                <span className="material-name">{row.name}</span>
-                {row.quantityPerParticipant > 0 && <span className="pill">por criança</span>}
-                {row.optional && <span className="pill">opcional</span>}
-                {!row.materialId && materials.isSuccess && (
-                  <span className="pill pill-new">novo material</span>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
         <label className="check">
           <input
             type="checkbox"

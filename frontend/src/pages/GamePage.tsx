@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSession } from '../session'
 import { canEdit } from '../lib/rules'
+import { publishProblems } from '../lib/publish'
 import { describeError } from '../lib/errors'
 import { ApiError, api, type GameBlock, type GameDetail, type GameMaterial } from '../api'
 import './GamePage.css'
@@ -298,6 +299,47 @@ function OriginalFull({ original }: { original: GameDetail }) {
   )
 }
 
+function DraftBanner({ game }: { game: GameDetail }) {
+  const queryClient = useQueryClient()
+  const [problems, setProblems] = useState<string[]>([])
+
+  const publish = useMutation({
+    mutationFn: () => api.publish(game.id),
+    onSuccess: async () => {
+      setProblems([])
+      await queryClient.invalidateQueries({ queryKey: ['game', game.id] })
+      await queryClient.invalidateQueries({ queryKey: ['games'] })
+    },
+    onError: (error) => setProblems(publishProblems(error)),
+  })
+
+  return (
+    <div className="game-draft-bar">
+      <p className="game-draft">Rascunho, só tu e a coordenação veem.</p>
+      <div className="game-edit">
+        <button
+          type="button"
+          className="button"
+          disabled={publish.isPending}
+          onClick={() => publish.mutate()}
+        >
+          {publish.isPending ? 'A publicar…' : 'Publicar'}
+        </button>
+        <Link className="button quiet" to={`/jogos/${game.id}/editar`}>
+          Continuar a editar
+        </Link>
+      </div>
+      {problems.length > 0 && (
+        <ul className="game-draft-problems error-text" role="alert">
+          {problems.map((p) => (
+            <li key={p}>{p}</li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
 function DeleteGame({ game }: { game: GameDetail }) {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -405,9 +447,12 @@ function GameView({
       )}
 
       <header className="game-head">
-        {game.publish_state === 'draft' && (
-          <p className="game-draft">Rascunho, só tu e a coordenação veem.</p>
-        )}
+        {game.publish_state === 'draft' &&
+          (mine ? (
+            <DraftBanner game={game} />
+          ) : (
+            <p className="game-draft">Rascunho, só tu e a coordenação veem.</p>
+          ))}
         <h1>{game.title}</h1>
         {isVariation && (
           <p className="game-of">

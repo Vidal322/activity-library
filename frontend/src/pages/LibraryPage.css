@@ -164,8 +164,22 @@
 }
 
 .card-meta {
-  margin-top: auto;
-  padding-top: var(--space-2);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin: auto 0 0;
+  padding: var(--space-2) 0 0;
+  list-style: none;
+}
+
+.pill-solid {
+  background: var(--marker);
+}
+
+.number-filter-other {
+  display: block;
+  margin: var(--space-3) 0 var(--space-1);
+  color: var(--ink-soft);
 }
 
 .pill {
