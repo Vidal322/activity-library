@@ -1,18 +1,12 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import {
-  api,
-  type BlockType,
-  type GameDetail,
-  type GameDraftInput,
-  type MaterialInput,
-  type ParsedGame,
-} from '../api'
+import { api, type BlockType, type GameDetail, type GameDraftInput, type ParsedGame } from '../api'
 import { canEdit } from '../lib/rules'
 import { useSession } from '../session'
 import { describeError } from '../lib/errors'
-import { materialsToText, parseMaterialsText } from '../lib/materialsText'
+import { materialsToText, parseMaterialsText, resolveMaterialInputs } from '../lib/materialsText'
+import { MaterialsField } from '../components/MaterialsField'
 import { PhotoPicker } from '../components/PhotoPicker'
 import './GameFormPage.css'
 
@@ -178,28 +172,7 @@ function GameForm({
         no_materials: values.noMaterials,
       }
 
-      const resolved = new Map<string, string>()
-      const inputs: MaterialInput[] = []
-      if (!values.noMaterials) {
-        for (const row of rows) {
-          let id = row.materialId
-          if (!id) {
-            const key = row.name.trim().toLowerCase()
-            id = resolved.get(key) ?? null
-            if (!id) {
-              id = (await api.createMaterial(row.name)).id
-              resolved.set(key, id)
-            }
-          }
-          if (inputs.some((m) => m.id === id)) continue
-          inputs.push({
-            id,
-            quantity_base: row.quantityBase,
-            quantity_per_participant: row.quantityPerParticipant,
-            optional: row.optional,
-          })
-        }
-      }
+      const inputs = values.noMaterials ? [] : await resolveMaterialInputs(rows)
 
       let id = savedId
       if (!id) {
@@ -387,36 +360,16 @@ function GameForm({
       ))}
 
       <div className="field">
-        <label htmlFor="f-materials">Material</label>
-        <textarea
+        <MaterialsField
           id="f-materials"
-          className="input step-textarea"
-          rows={2}
-          disabled={values.noMaterials}
+          label="Material"
+          hint="Escreve à vontade, separado por vírgulas: 4 cordas, giz, uma venda por criança, apito (opcional)."
           value={values.materialsText}
-          onChange={(e) => set('materialsText', e.target.value)}
+          rows={rows}
+          known={materials.data?.materials}
+          disabled={values.noMaterials}
+          onChange={(v) => set('materialsText', v)}
         />
-        <p className="hint">
-          Escreve à vontade, separado por vírgulas: 4 cordas, giz, uma venda por criança, apito
-          (opcional).
-        </p>
-        {!values.noMaterials && rows.length > 0 && (
-          <ul className="material-rows" aria-label="Material reconhecido">
-            {rows.map((row, i) => (
-              <li key={i}>
-                <span className="material-qty">
-                  {row.quantityPerParticipant > 0 ? row.quantityPerParticipant : row.quantityBase}
-                </span>
-                <span className="material-name">{row.name}</span>
-                {row.quantityPerParticipant > 0 && <span className="pill">por criança</span>}
-                {row.optional && <span className="pill">opcional</span>}
-                {!row.materialId && materials.isSuccess && (
-                  <span className="pill pill-new">novo material</span>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
         <label className="check">
           <input
             type="checkbox"

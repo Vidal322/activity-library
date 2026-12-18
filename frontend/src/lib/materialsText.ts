@@ -1,4 +1,4 @@
-import type { GameMaterial, Material } from '../api'
+import { api, type GameMaterial, type Material, type MaterialInput } from '../api'
 
 type TextMaterial = Pick<
   GameMaterial,
@@ -113,4 +113,28 @@ export function materialsToText(materials: TextMaterial[]): string {
       return line
     })
     .join(', ')
+}
+
+export async function resolveMaterialInputs(rows: MaterialRow[]): Promise<MaterialInput[]> {
+  const resolved = new Map<string, string>()
+  const inputs: MaterialInput[] = []
+  for (const row of rows) {
+    let id = row.materialId
+    if (!id) {
+      const key = row.name.trim().toLowerCase()
+      id = resolved.get(key) ?? null
+      if (!id) {
+        id = (await api.createMaterial(row.name)).id
+        resolved.set(key, id)
+      }
+    }
+    if (inputs.some((m) => m.id === id)) continue
+    inputs.push({
+      id,
+      quantity_base: row.quantityBase,
+      quantity_per_participant: row.quantityPerParticipant,
+      optional: row.optional,
+    })
+  }
+  return inputs
 }
