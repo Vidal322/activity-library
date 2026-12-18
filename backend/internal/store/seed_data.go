@@ -33,6 +33,11 @@ const (
 	gameHumanKnotLarge = "60000000-0000-7000-8000-000000000002"
 	gameBlindfoldMaze  = "60000000-0000-7000-8000-000000000003"
 	gameCircleOfWords  = "60000000-0000-7000-8000-000000000004"
+
+	imageHumanKnot      = "/uploads/997b2162669a6d44cd1fb572c80a3405.webp"
+	imageHumanKnotLarge = "/uploads/96bd4b9e739bba40b4f08668061431ca.webp"
+	imageBlindfoldMaze  = "/uploads/44a46675f62a2b70e3ecb676e19a493a.webp"
+	imageCircleOfWords  = "/uploads/6fe2cfdc3cad93c50e2113c87e0924f1.webp"
 )
 
 type seedUser struct {
@@ -181,6 +186,7 @@ var seedMaterials = []seedMaterial{
 var seedGames = []seedGame{
 	{
 		ID:              gameHumanKnot,
+		Image:           ptr(imageHumanKnot),
 		Title:           "Nó humano",
 		Description:     "O grupo emaranha-se ao dar as mãos através do círculo e depois desemaranha-se sem se soltar.",
 		Authors:         []string{userAna},
@@ -217,10 +223,17 @@ var seedGames = []seedGame{
 				Content:  "Se o grupo não conseguir desemaranhar-se ao fim de dez minutos, deixe um par soltar-se e voltar a dar as mãos.",
 				Position: 3,
 			},
+			{
+				ID:       "70000000-0000-7000-8000-000000000009",
+				Type:     "image",
+				Content:  imageHumanKnot,
+				Position: 4,
+			},
 		},
 	},
 	{
 		ID:           gameHumanKnotLarge,
+		Image:        ptr(imageHumanKnotLarge),
 		Title:        "Nó humano: grupo grande",
 		Description:  "Dois nós competem para se desemaranhar e depois juntam-se num só.",
 		Authors:      []string{userAna},
@@ -234,6 +247,7 @@ var seedGames = []seedGame{
 	// could not express.
 	{
 		ID:              gameBlindfoldMaze,
+		Image:           ptr(imageBlindfoldMaze),
 		Title:           "Labirinto às cegas",
 		Description:     "Jogadores de olhos vendados atravessam um labirinto de cordas guiados apenas pela voz de um colega.",
 		Authors:         []string{userBruno, userAna},
@@ -273,6 +287,7 @@ var seedGames = []seedGame{
 	},
 	{
 		ID:              gameCircleOfWords,
+		Image:           ptr(imageCircleOfWords),
 		Title:           "Roda de palavras",
 		Description:     "Uma ronda final em que cada pessoa diz uma palavra sobre como correu o dia.",
 		Authors:         []string{userBruno},
