@@ -30,6 +30,20 @@ interface FormValues {
   image: string
 }
 
+const DURATION_PRESETS = [
+  { label: '10 min', min: '10', max: '10' },
+  { label: '15–20 min', min: '15', max: '20' },
+  { label: '20–30 min', min: '20', max: '30' },
+  { label: '45 min', min: '45', max: '45' },
+]
+
+const GROUP_PRESETS = [
+  { label: 'Até 10', min: '1', max: '10' },
+  { label: '10–20', min: '10', max: '20' },
+  { label: '20–30', min: '20', max: '30' },
+  { label: 'Mais de 30', min: '30', max: '' },
+]
+
 type Errors = Partial<Record<'title' | 'duration' | 'group', string>>
 
 const emptyValues: FormValues = {
@@ -281,6 +295,19 @@ function GameForm({
             />
             <span>min</span>
           </div>
+          <div className="step-chips">
+            {DURATION_PRESETS.map((p) => (
+              <button
+                key={p.label}
+                type="button"
+                className="chip"
+                aria-pressed={values.durationMin === p.min && values.durationMax === p.max}
+                onClick={() => setValues((v) => ({ ...v, durationMin: p.min, durationMax: p.max }))}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
           {errors.duration && <p className="error-text">{errors.duration}</p>}
         </fieldset>
 
@@ -303,6 +330,19 @@ function GameForm({
               onChange={(e) => set('groupMax', e.target.value.replace(/\D/g, ''))}
             />
             <span>crianças</span>
+          </div>
+          <div className="step-chips">
+            {GROUP_PRESETS.map((p) => (
+              <button
+                key={p.label}
+                type="button"
+                className="chip"
+                aria-pressed={values.groupMin === p.min && values.groupMax === p.max}
+                onClick={() => setValues((v) => ({ ...v, groupMin: p.min, groupMax: p.max }))}
+              >
+                {p.label}
+              </button>
+            ))}
           </div>
           {errors.group && <p className="error-text">{errors.group}</p>}
         </fieldset>
