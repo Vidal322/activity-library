@@ -118,71 +118,71 @@ var seedUsers = []seedUser{
 }
 
 var seedFamilies = []seedFamily{
-	{ID: familyPurpose, Name: "Purpose", DisplayOrder: 0},
-	{ID: familyEnergy, Name: "Energy", DisplayOrder: 1},
+	{ID: familyPurpose, Name: "Objetivo", DisplayOrder: 0},
+	{ID: familyEnergy, Name: "Energia", DisplayOrder: 1},
 }
 
 var seedCategories = []seedCategory{
 	{
 		ID:           catIcebreaker,
 		FamilyID:     familyPurpose,
-		Name:         "Icebreaker",
-		Description:  "Helps a new group get talking.",
+		Name:         "Quebra-gelo",
+		Description:  "Ajuda um grupo novo a começar a conversar.",
 		Active:       true,
 		DisplayOrder: 0,
 	},
 	{
 		ID:           catTeamBuilding,
 		FamilyID:     familyPurpose,
-		Name:         "Team Building",
-		Description:  "Builds trust and cooperation.",
+		Name:         "Espírito de equipa",
+		Description:  "Cria confiança e cooperação.",
 		Active:       true,
 		DisplayOrder: 1,
 	},
 	{
 		ID:           catReflection,
 		FamilyID:     familyPurpose,
-		Name:         "Reflection",
-		Description:  "Closes a session by looking back on it.",
+		Name:         "Reflexão",
+		Description:  "Termina a sessão com um olhar sobre o que se viveu.",
 		Active:       true,
 		DisplayOrder: 2,
 	},
 	{
 		ID:           catCalm,
 		FamilyID:     familyEnergy,
-		Name:         "Calm",
-		Description:  "Low movement, suitable after a meal.",
+		Name:         "Calmo",
+		Description:  "Pouco movimento, adequado depois das refeições.",
 		Active:       true,
 		DisplayOrder: 0,
 	},
 	{
 		ID:           catActive,
 		FamilyID:     familyEnergy,
-		Name:         "Active",
-		Description:  "Raises the energy of the group.",
+		Name:         "Ativo",
+		Description:  "Aumenta a energia do grupo.",
 		Active:       true,
 		DisplayOrder: 1,
 	},
 }
 
 var seedLocations = []seedNamed{
-	{ID: locIndoor, Name: "Indoor"},
-	{ID: locOutdoor, Name: "Outdoor"},
-	{ID: locSportsHall, Name: "Sports Hall"},
+	{ID: locIndoor, Name: "Interior"},
+	{ID: locOutdoor, Name: "Exterior"},
+	{ID: locSportsHall, Name: "Pavilhão"},
 }
 
 var seedMaterials = []seedMaterial{
-	{ID: matRope, Name: "Rope", Description: "Roughly 10 metres, soft enough to hold."},
-	{ID: matBlindfold, Name: "Blindfold", Description: "An opaque cloth or sleep mask."},
-	{ID: matBall, Name: "Ball", Description: "Any soft ball that can be thrown indoors."},
-	{ID: matPaper, Name: "Paper Sheet", Description: "A blank A4 sheet."},
+	{ID: matRope, Name: "Corda", Description: "Cerca de 10 metros, macia o suficiente para agarrar."},
+	{ID: matBlindfold, Name: "Venda", Description: "Um pano opaco ou máscara de dormir."},
+	{ID: matBall, Name: "Bola", Description: "Qualquer bola macia que possa ser atirada dentro de casa."},
+	{ID: matPaper, Name: "Folha de papel", Description: "Uma folha A4 em branco."},
 }
 
 var seedGames = []seedGame{
 	{
 		ID:              gameHumanKnot,
-		Title:           "Human Knot",
-		Description:     "The group tangles itself by joining hands across the circle, then untangles without letting go.",
+		Title:           "Nó humano",
+		Description:     "O grupo emaranha-se ao dar as mãos através do círculo e depois desemaranha-se sem se soltar.",
 		Authors:         []string{userAna},
 		MinParticipants: ptr(6),
 		MaxParticipants: ptr(16),
@@ -196,33 +196,33 @@ var seedGames = []seedGame{
 			{
 				ID:       "70000000-0000-7000-8000-000000000001",
 				Type:     "heading",
-				Content:  "Setting up",
+				Content:  "Preparação",
 				Position: 0,
 			},
 			{
 				ID:       "70000000-0000-7000-8000-000000000002",
 				Type:     "paragraph",
-				Content:  "Ask everyone to stand in a tight circle, shoulder to shoulder.",
+				Content:  "Peça a todos que formem um círculo fechado, ombro com ombro.",
 				Position: 1,
 			},
 			{
 				ID:       "70000000-0000-7000-8000-000000000003",
 				Type:     "steps",
-				Content:  "Reach across with your right hand and take someone else's hand.\nReach with your left and take a different person's hand.\nUntangle without releasing either grip.",
+				Content:  "Estica a mão direita e dá a mão a outra pessoa.\nEstica a mão esquerda e dá a mão a uma pessoa diferente.\nDesemaranhem-se sem soltar nenhuma das mãos.",
 				Position: 2,
 			},
 			{
 				ID:       "70000000-0000-7000-8000-000000000004",
 				Type:     "note",
-				Content:  "If the group cannot untangle after ten minutes, allow one pair to release and rejoin.",
+				Content:  "Se o grupo não conseguir desemaranhar-se ao fim de dez minutos, deixe um par soltar-se e voltar a dar as mãos.",
 				Position: 3,
 			},
 		},
 	},
 	{
 		ID:           gameHumanKnotLarge,
-		Title:        "Human Knot: Large Group",
-		Description:  "Two knots race to untangle, then join into one.",
+		Title:        "Nó humano: grupo grande",
+		Description:  "Dois nós competem para se desemaranhar e depois juntam-se num só.",
 		Authors:      []string{userAna},
 		OriginalID:   ptr(gameHumanKnot),
 		NoMaterials:  true,
@@ -234,8 +234,8 @@ var seedGames = []seedGame{
 	// could not express.
 	{
 		ID:              gameBlindfoldMaze,
-		Title:           "Blindfold Maze",
-		Description:     "Blindfolded players cross a rope maze guided only by a partner's voice.",
+		Title:           "Labirinto às cegas",
+		Description:     "Jogadores de olhos vendados atravessam um labirinto de cordas guiados apenas pela voz de um colega.",
 		Authors:         []string{userBruno, userAna},
 		MinParticipants: ptr(4),
 		MaxParticipants: ptr(20),
@@ -254,27 +254,27 @@ var seedGames = []seedGame{
 			{
 				ID:       "70000000-0000-7000-8000-000000000005",
 				Type:     "heading",
-				Content:  "Before you start",
+				Content:  "Antes de começar",
 				Position: 0,
 			},
 			{
 				ID:       "70000000-0000-7000-8000-000000000006",
 				Type:     "bullet_points",
-				Content:  "Lay the rope out as a winding path.\nPair players up.\nAgree a signal that stops the game at once.",
+				Content:  "Estenda a corda como um caminho sinuoso.\nFormem pares.\nCombinem um sinal que pare o jogo de imediato.",
 				Position: 1,
 			},
 			{
 				ID:       "70000000-0000-7000-8000-000000000007",
 				Type:     "paragraph",
-				Content:  "One partner is blindfolded; the other may only speak, never touch.",
+				Content:  "Um dos parceiros tem os olhos vendados; o outro só pode falar, nunca tocar.",
 				Position: 2,
 			},
 		},
 	},
 	{
 		ID:              gameCircleOfWords,
-		Title:           "Circle of Words",
-		Description:     "A closing round where each person names one word for how the day went.",
+		Title:           "Roda de palavras",
+		Description:     "Uma ronda final em que cada pessoa diz uma palavra sobre como correu o dia.",
 		Authors:         []string{userBruno},
 		MinParticipants: ptr(3),
 		MaxParticipants: ptr(30),
@@ -291,7 +291,7 @@ var seedGames = []seedGame{
 			{
 				ID:       "70000000-0000-7000-8000-000000000008",
 				Type:     "paragraph",
-				Content:  "Sit in a circle. Going clockwise, each person says one word and nothing more.",
+				Content:  "Sentem-se em roda. No sentido dos ponteiros do relógio, cada pessoa diz uma palavra e nada mais.",
 				Position: 0,
 			},
 		},
