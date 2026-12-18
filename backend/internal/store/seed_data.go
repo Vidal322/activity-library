@@ -223,12 +223,6 @@ var seedGames = []seedGame{
 				Content:  "Se o grupo não conseguir desemaranhar-se ao fim de dez minutos, deixe um par soltar-se e voltar a dar as mãos.",
 				Position: 3,
 			},
-			{
-				ID:       "70000000-0000-7000-8000-000000000009",
-				Type:     "image",
-				Content:  imageHumanKnot,
-				Position: 4,
-			},
 		},
 	},
 	{
