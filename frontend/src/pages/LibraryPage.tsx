@@ -37,6 +37,7 @@ function useFilters(): [GameFilters, URLSearchParams, (next: URLSearchParams) =>
       locations: params.getAll('local'),
       participants: positiveInt(params.get('criancas')),
       duration: positiveInt(params.get('minutos')),
+      noMaterials: params.get('sem-material') === '1' || undefined,
       sort,
     }
   }, [params])
@@ -67,10 +68,23 @@ function GameCard({ game, search }: { game: GameSummary; search: string }) {
         <div className="card-body">
           <h2 className="card-title">{game.title}</h2>
           {game.description && <p className="card-description">{game.description}</p>}
-          {game.no_materials && (
-            <p className="card-meta">
-              <span className="pill">sem material</span>
-            </p>
+          {(game.categories.length > 0 || game.variation_count > 0 || game.no_materials) && (
+            <ul className="card-meta" aria-label="Categorias e detalhes">
+              {game.categories.slice(0, 3).map((c) => (
+                <li key={c.id} className="pill">
+                  {c.name}
+                </li>
+              ))}
+              {game.categories.length > 3 && (
+                <li className="pill">+{game.categories.length - 3}</li>
+              )}
+              {game.variation_count > 0 && (
+                <li className="pill pill-solid">
+                  {game.variation_count === 1 ? '1 variação' : `${game.variation_count} variações`}
+                </li>
+              )}
+              {game.no_materials && <li className="pill pill-solid">sem material</li>}
+            </ul>
           )}
         </div>
       </Link>
@@ -82,12 +96,14 @@ function NumberFilter({
   id,
   label,
   unit,
+  presets,
   value,
   onCommit,
 }: {
   id: string
   label: string
   unit: string
+  presets: number[]
   value: number | undefined
   onCommit: (value: number | undefined) => void
 }) {
@@ -102,8 +118,24 @@ function NumberFilter({
   }
 
   return (
-    <div className="field number-filter">
-      <label htmlFor={id}>{label}</label>
+    <fieldset className="rail-group number-filter">
+      <legend>{label}</legend>
+      <div className="rail-chips">
+        {presets.map((n) => (
+          <button
+            key={n}
+            type="button"
+            className="chip"
+            aria-pressed={value === n}
+            onClick={() => onCommit(value === n ? undefined : n)}
+          >
+            {n} {unit}
+          </button>
+        ))}
+      </div>
+      <label htmlFor={id} className="number-filter-other">
+        Outro valor
+      </label>
       <div className="number-filter-row">
         <input
           id={id}
@@ -116,7 +148,7 @@ function NumberFilter({
         />
         <span>{unit}</span>
       </div>
-    </div>
+    </fieldset>
   )
 }
 
@@ -165,6 +197,9 @@ export function LibraryPage() {
       ? [{ key: 'criancas', value: '', label: `${filters.participants} crianças` }]
       : []),
     ...(filters.duration ? [{ key: 'minutos', value: '', label: `${filters.duration} min` }] : []),
+    ...(filters.noMaterials
+      ? [{ key: 'sem-material', value: '', label: 'Não é preciso material' }]
+      : []),
   ]
 
   function search(event: FormEvent) {
@@ -221,10 +256,26 @@ export function LibraryPage() {
           </div>
         </fieldset>
       )}
+      <fieldset className="rail-group">
+        <legend>Material</legend>
+        <div className="rail-chips">
+          <button
+            type="button"
+            className="chip"
+            aria-pressed={!!filters.noMaterials}
+            onClick={() =>
+              setParams(withValue(params, 'sem-material', filters.noMaterials ? undefined : '1'))
+            }
+          >
+            Não é preciso material
+          </button>
+        </div>
+      </fieldset>
       <NumberFilter
         id="filter-kids"
         label="Quantas crianças"
         unit="crianças"
+        presets={[10, 15, 20, 30]}
         value={filters.participants}
         onCommit={(n) => setParams(withValue(params, 'criancas', n ? String(n) : undefined))}
       />
@@ -232,6 +283,7 @@ export function LibraryPage() {
         id="filter-minutes"
         label="Quanto tempo tens"
         unit="min"
+        presets={[10, 20, 30, 45]}
         value={filters.duration}
         onCommit={(n) => setParams(withValue(params, 'minutos', n ? String(n) : undefined))}
       />

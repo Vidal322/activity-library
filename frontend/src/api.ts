@@ -221,6 +221,7 @@ export interface GameFilters {
   locations: string[]
   participants?: number
   duration?: number
+  noMaterials?: boolean
   sort: SortOrder
 }
 
@@ -231,6 +232,7 @@ function filtersToParams(filters: GameFilters, cursor?: string): URLSearchParams
   filters.locations.forEach((id) => params.append('location', id))
   if (filters.participants) params.set('participants', String(filters.participants))
   if (filters.duration) params.set('duration', String(filters.duration))
+  if (filters.noMaterials) params.set('no_materials', 'true')
   if (filters.sort === 'title' || filters.sort === 'duration') params.set('sort', filters.sort)
   if (filters.sort === 'newest' && filters.query) params.set('sort', 'newest')
   params.set('limit', '24')
