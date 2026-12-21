@@ -113,11 +113,19 @@ type gameSpine struct {
 // spine fields, and adds the game's own spine and the associations.
 type gameDetail struct {
 	gameSummary
-	Own        gameSpine       `json:"own"`
-	Locations  []gameLocation  `json:"locations"`
-	Materials  []gameMaterial  `json:"materials"`
-	Blocks     []gameBlock     `json:"blocks"`
-	Variations []gameVariation `json:"variations"`
+	Own          gameSpine         `json:"own"`
+	Locations    []gameLocation    `json:"locations"`
+	Materials    []gameMaterial    `json:"materials"`
+	Blocks       []gameBlock       `json:"blocks"`
+	Variations   []gameVariation   `json:"variations"`
+	Inspirations []gameInspiration `json:"inspirations"`
+}
+
+type gameInspiration struct {
+	ID          string  `json:"id"`
+	Title       string  `json:"title"`
+	Description string  `json:"description"`
+	Image       *string `json:"image"`
 }
 
 func newGameCategories(in []store.GameCategory) []gameCategory {
@@ -165,6 +173,16 @@ func newGameDetail(g store.GameDetail) gameDetail {
 		})
 	}
 
+	inspirations := make([]gameInspiration, 0, len(g.Inspirations))
+	for _, i := range g.Inspirations {
+		inspirations = append(inspirations, gameInspiration{
+			ID:          i.ID,
+			Title:       i.Title,
+			Description: i.Description,
+			Image:       i.Image,
+		})
+	}
+
 	locations := make([]gameLocation, 0, len(g.Locations))
 	for _, l := range g.Locations {
 		locations = append(locations, gameLocation{ID: l.ID, Name: l.Name})
@@ -198,10 +216,11 @@ func newGameDetail(g store.GameDetail) gameDetail {
 			DurationMin:     g.OwnDurationMin,
 			DurationMax:     g.OwnDurationMax,
 		},
-		Variations: variations,
-		Locations:  locations,
-		Materials:  materials,
-		Blocks:     blocks,
+		Variations:   variations,
+		Inspirations: inspirations,
+		Locations:    locations,
+		Materials:    materials,
+		Blocks:       blocks,
 	}
 }
 

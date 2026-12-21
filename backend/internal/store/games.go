@@ -536,11 +536,18 @@ type GameBlock struct {
 
 type GameDetail struct {
 	Game
-	Locations  []Location
-	Materials  []GameMaterial
-	Blocks     []GameBlock
-	Variations []Game
+	Locations    []Location
+	Materials    []GameMaterial
+	Blocks       []GameBlock
+	Variations   []Game
+	Inspirations []Game
 }
+
+const getGameInspirationsQuery = gameColumns + gameSource + `
+	JOIN game_inspirations gi ON gi.inspiration_id = g.id
+	WHERE gi.game_id = @game_id
+	  AND` + gameVisibility + `
+	ORDER BY g.title, g.id`
 
 const getGameVariationsQuery = gameColumns + gameSource + `
 	WHERE g.original_id = @game_id
@@ -661,12 +668,29 @@ func GetGameByID(
 		variations = []Game{}
 	}
 
+	rows, err = tx.Query(ctx, getGameInspirationsQuery, pgx.StrictNamedArgs{
+		"game_id":   gameId,
+		"viewer_id": userId,
+	})
+	if err != nil {
+		return GameDetail{}, classify(err)
+	}
+
+	inspirations, err := pgx.CollectRows(rows, pgx.RowToStructByName[Game])
+	if err != nil {
+		return GameDetail{}, classify(err)
+	}
+	if inspirations == nil {
+		inspirations = []Game{}
+	}
+
 	return GameDetail{
-		Game:       game,
-		Locations:  locations,
-		Materials:  materials,
-		Blocks:     blocks,
-		Variations: variations,
+		Game:         game,
+		Locations:    locations,
+		Materials:    materials,
+		Blocks:       blocks,
+		Variations:   variations,
+		Inspirations: inspirations,
 	}, nil
 }
 
