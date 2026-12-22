@@ -548,9 +548,24 @@ function GameView({
       {!isVariation && <Variations game={game} />}
 
       {!isVariation && (
-        <Link className="button" to={`/jogos/${game.id}/variacao/nova`}>
-          Criar variação
-        </Link>
+        <div className="game-new">
+          <p>
+            Se o texto fizer sentido sozinho, é um jogo novo. Se só se perceber ao lado deste, é uma
+            variação.
+          </p>
+          <div className="game-edit">
+            <Link className="button" to={`/jogos/${game.id}/variacao/nova`}>
+              Criar variação
+            </Link>
+            <Link
+              className="button"
+              to="/jogos/novo/dados"
+              state={{ inspiredBy: { id: game.id, title: game.title } }}
+            >
+              Novo jogo inspirado neste
+            </Link>
+          </div>
+        </div>
       )}
 
       <RelatedGames

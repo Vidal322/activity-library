@@ -325,7 +325,7 @@ export const api = {
   parseGame: (text: string) =>
     request<ParsedGame>('/games/parse', { method: 'POST', body: JSON.stringify({ text }) }),
   materials: () => request<{ materials: Material[] }>('/materials'),
-  createDraft: (input: GameDraftInput) =>
+  createDraft: (input: GameDraftInput & { inspired_by?: string }) =>
     request<GameDetail>('/games', { method: 'POST', body: JSON.stringify(input) }),
   editGame: (id: string, input: GameDraftInput) =>
     request<GameDetail>(`/games/${id}`, { method: 'PATCH', body: JSON.stringify(input) }),

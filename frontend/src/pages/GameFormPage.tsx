@@ -10,6 +10,11 @@ import { MaterialsField } from '../components/MaterialsField'
 import { PhotoPicker } from '../components/PhotoPicker'
 import './GameFormPage.css'
 
+interface InspiredBy {
+  id: string
+  title: string
+}
+
 interface FormValues {
   title: string
   description: string
@@ -112,10 +117,12 @@ function GameForm({
   initial,
   existingId,
   blocks,
+  inspiredBy,
 }: {
   initial: FormValues
   existingId: string | null
   blocks: { type: BlockType; content: string }[]
+  inspiredBy?: InspiredBy
 }) {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -176,7 +183,7 @@ function GameForm({
 
       let id = savedId
       if (!id) {
-        id = (await api.createDraft(body)).id
+        id = (await api.createDraft({ ...body, inspired_by: inspiredBy?.id })).id
         setSavedId(id)
       } else {
         if (values.noMaterials) await api.setMaterials(id, [])
@@ -190,7 +197,7 @@ function GameForm({
     },
     onSuccess: async ({ id, target }) => {
       await queryClient.invalidateQueries({ queryKey: ['games'] })
-      await queryClient.invalidateQueries({ queryKey: ['game', id] })
+      await queryClient.invalidateQueries({ queryKey: ['game'] })
       await queryClient.invalidateQueries({ queryKey: ['materials'] })
       navigate(target === 'rules' ? `/jogos/${id}/regras` : `/jogos/${id}`)
     },
@@ -199,6 +206,9 @@ function GameForm({
       setFormError(describeError(error))
     },
   })
+
+  const fromId = existingId ?? inspiredBy?.id
+  const cancelTo = fromId ? `/jogos/${fromId}` : '/jogos/novo'
 
   function submit(event: FormEvent) {
     event.preventDefault()
@@ -210,6 +220,12 @@ function GameForm({
       <div className="step-head">
         <h1>{existingId ? 'Dados do jogo' : 'Novo jogo'}</h1>
         <p>Passo 1 de 2: o essencial. As regras vêm a seguir.</p>
+        {inspiredBy && (
+          <p>
+            Inspirado em <Link to={`/jogos/${inspiredBy.id}`}>{inspiredBy.title}</Link>, que fica
+            creditado.
+          </p>
+        )}
       </div>
 
       <div className="field">
@@ -409,7 +425,7 @@ function GameForm({
         >
           Guardar rascunho
         </button>
-        <Link to={existingId ? `/jogos/${existingId}` : '/jogos/novo'} className="button quiet">
+        <Link to={cancelTo} className="button quiet">
           Cancelar
         </Link>
       </div>
@@ -422,7 +438,8 @@ class ValidationStop extends Error {}
 export function GameFormPage() {
   const { id } = useParams()
   const location = useLocation()
-  const proposal = (location.state as { proposal?: ParsedGame } | null)?.proposal
+  const state = location.state as { proposal?: ParsedGame; inspiredBy?: InspiredBy } | null
+  const proposal = state?.proposal
 
   const session = useSession()
   const game = useQuery({
@@ -450,6 +467,7 @@ export function GameFormPage() {
       initial={proposal ? fromProposal(proposal) : emptyValues}
       existingId={null}
       blocks={proposal?.blocks ?? []}
+      inspiredBy={state?.inspiredBy}
     />
   )
 }

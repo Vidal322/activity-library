@@ -353,8 +353,15 @@
   color: var(--ink-soft);
 }
 
-.game > .button {
-  align-self: flex-start;
+.game-new {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.game-new p {
+  color: var(--ink-soft);
+  max-width: 38rem;
 }
 
 .game-cover {
