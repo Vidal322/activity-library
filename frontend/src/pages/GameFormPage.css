@@ -120,3 +120,29 @@
     gap: var(--space-4);
   }
 }
+
+.inspirations .inspiration-rows {
+  margin: var(--space-2) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.inspiration-rows li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  border-bottom: 1.5px solid var(--rule);
+}
+
+.inspiration-search {
+  display: flex;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+}
+
+.inspiration-search .input {
+  flex: 1;
+  min-width: 0;
+}

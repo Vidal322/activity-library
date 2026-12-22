@@ -339,6 +339,11 @@ export const api = {
       method: 'PUT',
       body: JSON.stringify({ locations }),
     }),
+  setInspirations: (id: string, inspirations: string[]) =>
+    request<GameDetail>(`/games/${id}/inspirations`, {
+      method: 'PUT',
+      body: JSON.stringify({ inspirations }),
+    }),
   setMaterials: (id: string, materials: MaterialInput[]) =>
     request<GameDetail>(`/games/${id}/materials`, {
       method: 'PUT',
