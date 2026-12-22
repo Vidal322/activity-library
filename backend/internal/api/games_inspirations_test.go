@@ -73,6 +73,49 @@ func TestHandleGetGameListsVisibleInspirations(t *testing.T) {
 	}
 }
 
+func TestHandleGetGameListsVisibleDerivatives(t *testing.T) {
+	srv, pool := newAuthedTestServer(t)
+	ctx := testContext(t)
+
+	insertAuthor(t, ctx, pool, testAuthorID)
+	seedStandaloneGame(t, ctx, pool, testGamePublishedOlder, "Origem", "published")
+	seedStandaloneGame(t, ctx, pool, testGamePublishedNewer, "Derivado", "published")
+	seedStandaloneGame(t, ctx, pool, testGameDraft, "Rascunho alheio", "draft", testAuthorID)
+	insertGame(t, ctx, pool, testGame{
+		ID: testGameVariant, Title: "Variação", PublishState: "published",
+		OriginalID: ptr(testGamePublishedNewer),
+		CreatedAt:  time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC),
+	})
+	for _, id := range []string{testGamePublishedNewer, testGameDraft, testGameVariant} {
+		linkInspiration(t, ctx, pool, id, testGamePublishedOlder)
+	}
+
+	status, raw := getGame(t, srv.URL, testGamePublishedOlder)
+	if status != http.StatusOK {
+		t.Fatalf("status = %d, want 200 (body %s)", status, raw)
+	}
+
+	var got gameDetail
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Derivatives) != 1 || got.Derivatives[0].ID != testGamePublishedNewer {
+		t.Fatalf("derivatives = %+v, want only Derivado", got.Derivatives)
+	}
+
+	_, raw = getGame(t, srv.URL, testGamePublishedNewer)
+
+	var none struct {
+		Derivatives json.RawMessage `json:"derivatives"`
+	}
+	if err := json.Unmarshal(raw, &none); err != nil {
+		t.Fatal(err)
+	}
+	if string(none.Derivatives) != "[]" {
+		t.Errorf("derivatives = %s, want []", none.Derivatives)
+	}
+}
+
 func seedStandaloneGame(
 	t *testing.T, ctx context.Context, pool *pgxpool.Pool,
 	id, title, state string, authors ...string,

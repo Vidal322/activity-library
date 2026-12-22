@@ -119,6 +119,7 @@ type gameDetail struct {
 	Blocks       []gameBlock       `json:"blocks"`
 	Variations   []gameVariation   `json:"variations"`
 	Inspirations []gameInspiration `json:"inspirations"`
+	Derivatives  []gameInspiration `json:"derivatives"`
 }
 
 type gameInspiration struct {
@@ -126,6 +127,20 @@ type gameInspiration struct {
 	Title       string  `json:"title"`
 	Description string  `json:"description"`
 	Image       *string `json:"image"`
+}
+
+func newGameInspirations(in []store.Game) []gameInspiration {
+	out := make([]gameInspiration, 0, len(in))
+	for _, g := range in {
+		out = append(out, gameInspiration{
+			ID:          g.ID,
+			Title:       g.Title,
+			Description: g.Description,
+			Image:       g.Image,
+		})
+	}
+
+	return out
 }
 
 func newGameCategories(in []store.GameCategory) []gameCategory {
@@ -173,16 +188,6 @@ func newGameDetail(g store.GameDetail) gameDetail {
 		})
 	}
 
-	inspirations := make([]gameInspiration, 0, len(g.Inspirations))
-	for _, i := range g.Inspirations {
-		inspirations = append(inspirations, gameInspiration{
-			ID:          i.ID,
-			Title:       i.Title,
-			Description: i.Description,
-			Image:       i.Image,
-		})
-	}
-
 	locations := make([]gameLocation, 0, len(g.Locations))
 	for _, l := range g.Locations {
 		locations = append(locations, gameLocation{ID: l.ID, Name: l.Name})
@@ -217,7 +222,8 @@ func newGameDetail(g store.GameDetail) gameDetail {
 			DurationMax:     g.OwnDurationMax,
 		},
 		Variations:   variations,
-		Inspirations: inspirations,
+		Inspirations: newGameInspirations(g.Inspirations),
+		Derivatives:  newGameInspirations(g.Derivatives),
 		Locations:    locations,
 		Materials:    materials,
 		Blocks:       blocks,
