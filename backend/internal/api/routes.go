@@ -54,6 +54,7 @@ func (s *Server) routes() http.Handler {
 				r.Get("/games/{id}", s.handleGetGame)
 				r.Put("/games/{id}/blocks", s.handleEditGameBlocks)
 				r.Put("/games/{id}/categories", s.handleEditGameCategories)
+				r.Put("/games/{id}/inspirations", s.handleEditGameInspirations)
 				r.Put("/games/{id}/locations", s.handleEditGameLocations)
 				r.Put("/games/{id}/materials", s.handleEditGameMaterials)
 				r.With(s.limitByIP(s.uploadLimiter)).Post("/uploads", s.handleUpload)

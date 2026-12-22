@@ -5,7 +5,14 @@ import { useSession } from '../session'
 import { canEdit } from '../lib/rules'
 import { publishProblems } from '../lib/publish'
 import { describeError } from '../lib/errors'
-import { ApiError, api, type GameBlock, type GameDetail, type GameMaterial } from '../api'
+import {
+  ApiError,
+  api,
+  type GameBlock,
+  type GameDetail,
+  type GameLink,
+  type GameMaterial,
+} from '../api'
 import './GamePage.css'
 
 function range(min: number | null, max: number | null): string {
@@ -273,6 +280,38 @@ function Variations({ game }: { game: GameDetail }) {
   )
 }
 
+function RelatedGames({
+  id,
+  title,
+  games,
+  back,
+}: {
+  id: string
+  title: string
+  games: GameLink[]
+  back: string
+}) {
+  if (games.length === 0) return null
+  return (
+    <section className="section" aria-labelledby={id}>
+      <h2 id={id}>{title}</h2>
+      <ul className="related">
+        {games.map((g) => (
+          <li key={g.id}>
+            {g.image && <img src={g.image} alt="" loading="lazy" />}
+            <div>
+              <Link to={`/jogos/${g.id}`} state={{ back }}>
+                {g.title}
+              </Link>
+              {g.description && <p>{g.description}</p>}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
 function OriginalFull({ original }: { original: GameDetail }) {
   const [open, setOpen] = useState(true)
   if (original.blocks.length === 0) return null
@@ -509,10 +548,38 @@ function GameView({
       {!isVariation && <Variations game={game} />}
 
       {!isVariation && (
-        <Link className="button" to={`/jogos/${game.id}/variacao/nova`}>
-          Criar variação
-        </Link>
+        <div className="game-new">
+          <p>
+            Se o texto fizer sentido sozinho, é um jogo novo. Se só se perceber ao lado deste, é uma
+            variação.
+          </p>
+          <div className="game-edit">
+            <Link className="button" to={`/jogos/${game.id}/variacao/nova`}>
+              Criar variação
+            </Link>
+            <Link
+              className="button"
+              to="/jogos/novo/dados"
+              state={{ inspiredBy: { id: game.id, title: game.title } }}
+            >
+              Novo jogo inspirado neste
+            </Link>
+          </div>
+        </div>
       )}
+
+      <RelatedGames
+        id="inspirations-title"
+        title="Este jogo veio de"
+        games={game.inspirations}
+        back={back}
+      />
+      <RelatedGames
+        id="derivatives-title"
+        title="Jogos inspirados neste"
+        games={game.derivatives}
+        back={back}
+      />
 
       {game.authors.length > 0 && (
         <p className="game-authors">Autoria: {game.authors.map((a) => a.name).join(', ')}</p>

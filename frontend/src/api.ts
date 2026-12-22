@@ -205,12 +205,21 @@ export interface ParsedGame {
   blocks: { type: BlockType; content: string }[]
 }
 
+export interface GameLink {
+  id: string
+  title: string
+  description: string
+  image: string | null
+}
+
 export interface GameDetail extends GameSummary {
   own: GameSpine
   locations: Location[]
   materials: GameMaterial[]
   blocks: GameBlock[]
   variations: GameVariation[]
+  inspirations: GameLink[]
+  derivatives: GameLink[]
 }
 
 export type SortOrder = 'relevance' | 'newest' | 'title' | 'duration'
@@ -316,7 +325,7 @@ export const api = {
   parseGame: (text: string) =>
     request<ParsedGame>('/games/parse', { method: 'POST', body: JSON.stringify({ text }) }),
   materials: () => request<{ materials: Material[] }>('/materials'),
-  createDraft: (input: GameDraftInput) =>
+  createDraft: (input: GameDraftInput & { inspired_by?: string }) =>
     request<GameDetail>('/games', { method: 'POST', body: JSON.stringify(input) }),
   editGame: (id: string, input: GameDraftInput) =>
     request<GameDetail>(`/games/${id}`, { method: 'PATCH', body: JSON.stringify(input) }),
@@ -329,6 +338,11 @@ export const api = {
     request<GameDetail>(`/games/${id}/locations`, {
       method: 'PUT',
       body: JSON.stringify({ locations }),
+    }),
+  setInspirations: (id: string, inspirations: string[]) =>
+    request<GameDetail>(`/games/${id}/inspirations`, {
+      method: 'PUT',
+      body: JSON.stringify({ inspirations }),
     }),
   setMaterials: (id: string, materials: MaterialInput[]) =>
     request<GameDetail>(`/games/${id}/materials`, {

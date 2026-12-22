@@ -8,6 +8,7 @@ import { describeError } from '../lib/errors'
 import { materialsToText, parseMaterialsText, resolveMaterialInputs } from '../lib/materialsText'
 import { MaterialsField } from '../components/MaterialsField'
 import { PhotoPicker } from '../components/PhotoPicker'
+import { InspirationsField, type Inspiration } from '../components/InspirationsField'
 import './GameFormPage.css'
 
 interface FormValues {
@@ -22,6 +23,7 @@ interface FormValues {
   materialsText: string
   noMaterials: boolean
   image: string
+  inspirations: Inspiration[]
 }
 
 const DURATION_PRESETS = [
@@ -52,6 +54,7 @@ const emptyValues: FormValues = {
   materialsText: '',
   noMaterials: false,
   image: '',
+  inspirations: [],
 }
 
 function text(n: number | null | undefined): string {
@@ -84,6 +87,7 @@ function fromGame(g: GameDetail): FormValues {
     materialsText: materialsToText(g.materials),
     noMaterials: g.no_materials,
     image: g.image ?? '',
+    inspirations: g.inspirations.map(({ id, title }) => ({ id, title })),
   }
 }
 
@@ -112,10 +116,14 @@ function GameForm({
   initial,
   existingId,
   blocks,
+  inspiredBy,
+  standalone = true,
 }: {
   initial: FormValues
   existingId: string | null
   blocks: { type: BlockType; content: string }[]
+  inspiredBy?: Inspiration
+  standalone?: boolean
 }) {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -174,14 +182,21 @@ function GameForm({
 
       const inputs = values.noMaterials ? [] : await resolveMaterialInputs(rows)
 
+      const inspirations = values.inspirations.map((i) => i.id)
+      const inspirationsChanged =
+        inspirations.join() !== initial.inspirations.map((i) => i.id).join()
+
       let id = savedId
       if (!id) {
-        id = (await api.createDraft(body)).id
+        id = (await api.createDraft({ ...body, inspired_by: inspirations[0] })).id
         setSavedId(id)
       } else {
         if (values.noMaterials) await api.setMaterials(id, [])
         await api.editGame(id, body)
       }
+      const createdWithAll = !savedId && inspirations.length <= 1
+      if (!createdWithAll && (!existingId || inspirationsChanged))
+        await api.setInspirations(id, inspirations)
       await api.setCategories(id, values.categories)
       await api.setLocations(id, values.locations)
       if (!values.noMaterials) await api.setMaterials(id, inputs)
@@ -190,7 +205,7 @@ function GameForm({
     },
     onSuccess: async ({ id, target }) => {
       await queryClient.invalidateQueries({ queryKey: ['games'] })
-      await queryClient.invalidateQueries({ queryKey: ['game', id] })
+      await queryClient.invalidateQueries({ queryKey: ['game'] })
       await queryClient.invalidateQueries({ queryKey: ['materials'] })
       navigate(target === 'rules' ? `/jogos/${id}/regras` : `/jogos/${id}`)
     },
@@ -199,6 +214,9 @@ function GameForm({
       setFormError(describeError(error))
     },
   })
+
+  const fromId = existingId ?? inspiredBy?.id
+  const cancelTo = fromId ? `/jogos/${fromId}` : '/jogos/novo'
 
   function submit(event: FormEvent) {
     event.preventDefault()
@@ -380,6 +398,14 @@ function GameForm({
         </label>
       </div>
 
+      {standalone && (
+        <InspirationsField
+          gameId={savedId}
+          value={values.inspirations}
+          onChange={(v) => set('inspirations', v)}
+        />
+      )}
+
       {blocks.length > 0 && !existingId && (
         <p className="hint">
           O texto colado também traz as regras. Ficam guardadas com o jogo e editas no passo
@@ -409,7 +435,7 @@ function GameForm({
         >
           Guardar rascunho
         </button>
-        <Link to={existingId ? `/jogos/${existingId}` : '/jogos/novo'} className="button quiet">
+        <Link to={cancelTo} className="button quiet">
           Cancelar
         </Link>
       </div>
@@ -422,7 +448,8 @@ class ValidationStop extends Error {}
 export function GameFormPage() {
   const { id } = useParams()
   const location = useLocation()
-  const proposal = (location.state as { proposal?: ParsedGame } | null)?.proposal
+  const state = location.state as { proposal?: ParsedGame; inspiredBy?: Inspiration } | null
+  const proposal = state?.proposal
 
   const session = useSession()
   const game = useQuery({
@@ -442,14 +469,26 @@ export function GameFormPage() {
     if (!game.data) return null
     if (!canEdit(game.data, session.data?.id))
       return <Navigate to={`/jogos/${game.data.id}`} replace />
-    return <GameForm key={game.data.id} initial={fromGame(game.data)} existingId={id} blocks={[]} />
+    return (
+      <GameForm
+        key={game.data.id}
+        initial={fromGame(game.data)}
+        existingId={id}
+        blocks={[]}
+        standalone={game.data.original_id === null}
+      />
+    )
   }
 
   return (
     <GameForm
-      initial={proposal ? fromProposal(proposal) : emptyValues}
+      initial={{
+        ...(proposal ? fromProposal(proposal) : emptyValues),
+        inspirations: state?.inspiredBy ? [state.inspiredBy] : [],
+      }}
       existingId={null}
       blocks={proposal?.blocks ?? []}
+      inspiredBy={state?.inspiredBy}
     />
   )
 }

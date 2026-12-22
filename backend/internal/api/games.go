@@ -113,11 +113,34 @@ type gameSpine struct {
 // spine fields, and adds the game's own spine and the associations.
 type gameDetail struct {
 	gameSummary
-	Own        gameSpine       `json:"own"`
-	Locations  []gameLocation  `json:"locations"`
-	Materials  []gameMaterial  `json:"materials"`
-	Blocks     []gameBlock     `json:"blocks"`
-	Variations []gameVariation `json:"variations"`
+	Own          gameSpine         `json:"own"`
+	Locations    []gameLocation    `json:"locations"`
+	Materials    []gameMaterial    `json:"materials"`
+	Blocks       []gameBlock       `json:"blocks"`
+	Variations   []gameVariation   `json:"variations"`
+	Inspirations []gameInspiration `json:"inspirations"`
+	Derivatives  []gameInspiration `json:"derivatives"`
+}
+
+type gameInspiration struct {
+	ID          string  `json:"id"`
+	Title       string  `json:"title"`
+	Description string  `json:"description"`
+	Image       *string `json:"image"`
+}
+
+func newGameInspirations(in []store.Game) []gameInspiration {
+	out := make([]gameInspiration, 0, len(in))
+	for _, g := range in {
+		out = append(out, gameInspiration{
+			ID:          g.ID,
+			Title:       g.Title,
+			Description: g.Description,
+			Image:       g.Image,
+		})
+	}
+
+	return out
 }
 
 func newGameCategories(in []store.GameCategory) []gameCategory {
@@ -198,10 +221,12 @@ func newGameDetail(g store.GameDetail) gameDetail {
 			DurationMin:     g.OwnDurationMin,
 			DurationMax:     g.OwnDurationMax,
 		},
-		Variations: variations,
-		Locations:  locations,
-		Materials:  materials,
-		Blocks:     blocks,
+		Variations:   variations,
+		Inspirations: newGameInspirations(g.Inspirations),
+		Derivatives:  newGameInspirations(g.Derivatives),
+		Locations:    locations,
+		Materials:    materials,
+		Blocks:       blocks,
 	}
 }
 
@@ -382,6 +407,26 @@ func (req createDraftRequest) draft() store.Draft {
 	}
 }
 
+type createGameRequest struct {
+	createDraftRequest
+	InspiredBy *string `json:"inspired_by"`
+}
+
+func (req createGameRequest) validate() string {
+	if msg := req.createDraftRequest.validate(); msg != "" {
+		return msg
+	}
+
+	if req.InspiredBy != nil {
+		var parsed pgtype.UUID
+		if err := parsed.Scan(*req.InspiredBy); err != nil {
+			return "inspired_by is malformed"
+		}
+	}
+
+	return ""
+}
+
 func (s *Server) handleCreateDraft(w http.ResponseWriter, r *http.Request) {
 	userID, ok := userIDFromContext(r.Context())
 	if !ok {
@@ -389,7 +434,7 @@ func (s *Server) handleCreateDraft(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var req createDraftRequest
+	var req createGameRequest
 	if err := readJSON(w, r, &req); err != nil {
 		s.writeBadRequest(w, err.Error())
 		return
@@ -403,7 +448,10 @@ func (s *Server) handleCreateDraft(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	game, err := store.CreateDraft(r.Context(), s.pool, req.draft(), userID)
+	draft := req.draft()
+	draft.InspiredBy = req.InspiredBy
+
+	game, err := store.CreateDraft(r.Context(), s.pool, draft, userID)
 	if err != nil {
 		s.writeStoreError(w, r, err)
 		return
@@ -859,6 +907,62 @@ func (s *Server) handleEditGameCategories(w http.ResponseWriter, r *http.Request
 
 	if err := writeJSON(w, http.StatusOK, newGameDetail(game)); err != nil {
 		loggerFrom(r.Context()).Error("Failed to write edit game categories response", "error", err)
+	}
+}
+
+type editGameInspirationsRequest struct {
+	Inspirations *[]string `json:"inspirations"`
+}
+
+func (req editGameInspirationsRequest) validate() string {
+	if req.Inspirations == nil {
+		return "inspirations must be an array"
+	}
+
+	return validateIDSet(*req.Inspirations, "inspirations")
+}
+
+func (s *Server) handleEditGameInspirations(w http.ResponseWriter, r *http.Request) {
+	userID, ok := userIDFromContext(r.Context())
+	if !ok {
+		s.writeUnauthorized(w, msgNotAuthenticated)
+		return
+	}
+
+	gameID := chi.URLParam(r, "id")
+
+	var parsed pgtype.UUID
+	if err := parsed.Scan(gameID); err != nil {
+		s.writeBadRequest(w, "malformed game id")
+		return
+	}
+
+	err := store.AuthorizeGameWrite(r.Context(), s.pool, gameID, userID)
+	if err != nil {
+		s.writeStoreError(w, r, err)
+		return
+	}
+
+	var req editGameInspirationsRequest
+	if err := readJSON(w, r, &req); err != nil {
+		s.writeBadRequest(w, err.Error())
+		return
+	}
+
+	if msg := req.validate(); msg != "" {
+		s.writeUnprocessable(w, msg)
+		return
+	}
+
+	game, err := store.EditGameInspirations(
+		r.Context(), s.pool, gameID, *req.Inspirations, userID)
+	if err != nil {
+		s.writeStoreError(w, r, err)
+		return
+	}
+
+	if err := writeJSON(w, http.StatusOK, newGameDetail(game)); err != nil {
+		loggerFrom(r.Context()).Error("Failed to write edit game inspirations response", "error", err)
 	}
 }
 

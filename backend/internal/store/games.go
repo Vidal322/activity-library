@@ -536,11 +536,26 @@ type GameBlock struct {
 
 type GameDetail struct {
 	Game
-	Locations  []Location
-	Materials  []GameMaterial
-	Blocks     []GameBlock
-	Variations []Game
+	Locations    []Location
+	Materials    []GameMaterial
+	Blocks       []GameBlock
+	Variations   []Game
+	Inspirations []Game
+	Derivatives  []Game
 }
+
+const getGameInspirationsQuery = gameColumns + gameSource + `
+	JOIN game_inspirations gi ON gi.inspiration_id = g.id
+	WHERE gi.game_id = @game_id
+	  AND` + gameVisibility + `
+	ORDER BY g.title, g.id`
+
+const getGameDerivativesQuery = gameColumns + gameSource + `
+	JOIN game_inspirations gi ON gi.game_id = g.id
+	WHERE gi.inspiration_id = @game_id
+	  AND g.original_id IS NULL
+	  AND` + gameVisibility + `
+	ORDER BY g.title, g.id`
 
 const getGameVariationsQuery = gameColumns + gameSource + `
 	WHERE g.original_id = @game_id
@@ -661,12 +676,46 @@ func GetGameByID(
 		variations = []Game{}
 	}
 
+	rows, err = tx.Query(ctx, getGameInspirationsQuery, pgx.StrictNamedArgs{
+		"game_id":   gameId,
+		"viewer_id": userId,
+	})
+	if err != nil {
+		return GameDetail{}, classify(err)
+	}
+
+	inspirations, err := pgx.CollectRows(rows, pgx.RowToStructByName[Game])
+	if err != nil {
+		return GameDetail{}, classify(err)
+	}
+	if inspirations == nil {
+		inspirations = []Game{}
+	}
+
+	rows, err = tx.Query(ctx, getGameDerivativesQuery, pgx.StrictNamedArgs{
+		"game_id":   gameId,
+		"viewer_id": userId,
+	})
+	if err != nil {
+		return GameDetail{}, classify(err)
+	}
+
+	derivatives, err := pgx.CollectRows(rows, pgx.RowToStructByName[Game])
+	if err != nil {
+		return GameDetail{}, classify(err)
+	}
+	if derivatives == nil {
+		derivatives = []Game{}
+	}
+
 	return GameDetail{
-		Game:       game,
-		Locations:  locations,
-		Materials:  materials,
-		Blocks:     blocks,
-		Variations: variations,
+		Game:         game,
+		Locations:    locations,
+		Materials:    materials,
+		Blocks:       blocks,
+		Variations:   variations,
+		Inspirations: inspirations,
+		Derivatives:  derivatives,
 	}, nil
 }
 
@@ -701,6 +750,7 @@ type Draft struct {
 	DurationMin     *int32
 	DurationMax     *int32
 	NoMaterials     bool
+	InspiredBy      *string
 }
 
 const createDraftQuery = `
@@ -738,6 +788,16 @@ func CreateDraft(
 		draft.NoMaterials).Scan(&gameID)
 	if err != nil {
 		return GameDetail{}, classify(err)
+	}
+
+	if draft.InspiredBy != nil {
+		ids := []string{*draft.InspiredBy}
+		if err := requireInspirations(ctx, tx, ids, authorID); err != nil {
+			return GameDetail{}, err
+		}
+		if err := insertInspirations(ctx, tx, gameID, ids); err != nil {
+			return GameDetail{}, err
+		}
 	}
 
 	return creditAuthor(ctx, pool, tx, gameID, authorID)
@@ -1190,6 +1250,114 @@ func EditGameCategories(
 		})
 		if err != nil {
 			return GameDetail{}, classify(err)
+		}
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return GameDetail{}, classify(err)
+	}
+
+	return GetGameByID(ctx, pool, gameID, userID)
+}
+
+const (
+	unknownInspirationIDsQuery = `
+		SELECT id FROM unnest(@ids::uuid[]) AS id
+		EXCEPT
+		SELECT g.id FROM games g
+		WHERE g.original_id IS NULL
+		  AND` + gameVisibility
+
+	deleteRemovedGameInspirationsQuery = `
+		DELETE FROM game_inspirations gi
+		USING games g
+		WHERE gi.game_id = @game_id
+		  AND g.id = gi.inspiration_id
+		  AND NOT (gi.inspiration_id = ANY (@keep::uuid[]))
+		  AND` + gameVisibility
+
+	insertGameInspirationsQuery = `
+		INSERT INTO game_inspirations (game_id, inspiration_id)
+		SELECT @game_id, id FROM unnest(@inspiration_ids::uuid[]) AS id
+		ON CONFLICT DO NOTHING`
+)
+
+func requireInspirations(ctx context.Context, tx pgx.Tx, ids []string, userID string) error {
+	rows, err := tx.Query(ctx, unknownInspirationIDsQuery, pgx.StrictNamedArgs{
+		"ids":       ids,
+		"viewer_id": userID,
+	})
+	if err != nil {
+		return classify(err)
+	}
+
+	missing, err := pgx.CollectRows(rows, pgx.RowTo[pgtype.UUID])
+	if err != nil {
+		return classify(err)
+	}
+	if len(missing) == 0 {
+		return nil
+	}
+
+	unknown := make([]string, 0, len(missing))
+	for _, id := range missing {
+		unknown = append(unknown, id.String())
+	}
+
+	return &UnknownAssociationError{Field: "inspiration", IDs: unknown}
+}
+
+func insertInspirations(ctx context.Context, tx pgx.Tx, gameID string, ids []string) error {
+	_, err := tx.Exec(ctx, insertGameInspirationsQuery, pgx.StrictNamedArgs{
+		"game_id":         gameID,
+		"inspiration_ids": ids,
+	})
+	if err != nil {
+		return classify(err)
+	}
+
+	return nil
+}
+
+func EditGameInspirations(
+	ctx context.Context,
+	pool *pgxpool.Pool,
+	gameID string,
+	inspirationIDs []string,
+	userID string,
+) (GameDetail, error) {
+	if inspirationIDs == nil {
+		inspirationIDs = []string{}
+	}
+
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return GameDetail{}, classify(err)
+	}
+	defer tx.Rollback(ctx)
+
+	if err := authorizeGameWrite(ctx, tx, gameID, userID); err != nil {
+		return GameDetail{}, err
+	}
+
+	if len(inspirationIDs) > 0 {
+		if err := requireInspirations(ctx, tx, inspirationIDs, userID); err != nil {
+			return GameDetail{}, err
+		}
+	}
+
+	_, err = tx.Exec(ctx, deleteRemovedGameInspirationsQuery, pgx.StrictNamedArgs{
+		"game_id":   gameID,
+		"keep":      inspirationIDs,
+		"viewer_id": userID,
+	})
+	if err != nil {
+		return GameDetail{}, classify(err)
+	}
+
+	if len(inspirationIDs) > 0 {
+		if err := insertInspirations(ctx, tx, gameID, inspirationIDs); err != nil {
+			return GameDetail{}, err
 		}
 	}
 
