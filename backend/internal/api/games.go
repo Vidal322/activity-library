@@ -881,6 +881,62 @@ func (s *Server) handleEditGameCategories(w http.ResponseWriter, r *http.Request
 	}
 }
 
+type editGameInspirationsRequest struct {
+	Inspirations *[]string `json:"inspirations"`
+}
+
+func (req editGameInspirationsRequest) validate() string {
+	if req.Inspirations == nil {
+		return "inspirations must be an array"
+	}
+
+	return validateIDSet(*req.Inspirations, "inspirations")
+}
+
+func (s *Server) handleEditGameInspirations(w http.ResponseWriter, r *http.Request) {
+	userID, ok := userIDFromContext(r.Context())
+	if !ok {
+		s.writeUnauthorized(w, msgNotAuthenticated)
+		return
+	}
+
+	gameID := chi.URLParam(r, "id")
+
+	var parsed pgtype.UUID
+	if err := parsed.Scan(gameID); err != nil {
+		s.writeBadRequest(w, "malformed game id")
+		return
+	}
+
+	err := store.AuthorizeGameWrite(r.Context(), s.pool, gameID, userID)
+	if err != nil {
+		s.writeStoreError(w, r, err)
+		return
+	}
+
+	var req editGameInspirationsRequest
+	if err := readJSON(w, r, &req); err != nil {
+		s.writeBadRequest(w, err.Error())
+		return
+	}
+
+	if msg := req.validate(); msg != "" {
+		s.writeUnprocessable(w, msg)
+		return
+	}
+
+	game, err := store.EditGameInspirations(
+		r.Context(), s.pool, gameID, *req.Inspirations, userID)
+	if err != nil {
+		s.writeStoreError(w, r, err)
+		return
+	}
+
+	if err := writeJSON(w, http.StatusOK, newGameDetail(game)); err != nil {
+		loggerFrom(r.Context()).Error("Failed to write edit game inspirations response", "error", err)
+	}
+}
+
 type editGameLocationsRequest struct {
 	Locations *[]string `json:"locations"`
 }

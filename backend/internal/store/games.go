@@ -1225,6 +1225,97 @@ func EditGameCategories(
 }
 
 const (
+	unknownInspirationIDsQuery = `
+		SELECT id FROM unnest(@ids::uuid[]) AS id
+		EXCEPT
+		SELECT g.id FROM games g
+		WHERE g.original_id IS NULL
+		  AND` + gameVisibility
+
+	deleteRemovedGameInspirationsQuery = `
+		DELETE FROM game_inspirations gi
+		USING games g
+		WHERE gi.game_id = @game_id
+		  AND g.id = gi.inspiration_id
+		  AND NOT (gi.inspiration_id = ANY (@keep::uuid[]))
+		  AND` + gameVisibility
+
+	insertGameInspirationsQuery = `
+		INSERT INTO game_inspirations (game_id, inspiration_id)
+		SELECT @game_id, id FROM unnest(@inspiration_ids::uuid[]) AS id
+		ON CONFLICT DO NOTHING`
+)
+
+func EditGameInspirations(
+	ctx context.Context,
+	pool *pgxpool.Pool,
+	gameID string,
+	inspirationIDs []string,
+	userID string,
+) (GameDetail, error) {
+	if inspirationIDs == nil {
+		inspirationIDs = []string{}
+	}
+
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return GameDetail{}, classify(err)
+	}
+	defer tx.Rollback(ctx)
+
+	if err := authorizeGameWrite(ctx, tx, gameID, userID); err != nil {
+		return GameDetail{}, err
+	}
+
+	if len(inspirationIDs) > 0 {
+		rows, err := tx.Query(ctx, unknownInspirationIDsQuery, pgx.StrictNamedArgs{
+			"ids":       inspirationIDs,
+			"viewer_id": userID,
+		})
+		if err != nil {
+			return GameDetail{}, classify(err)
+		}
+
+		missing, err := pgx.CollectRows(rows, pgx.RowTo[pgtype.UUID])
+		if err != nil {
+			return GameDetail{}, classify(err)
+		}
+		if len(missing) > 0 {
+			ids := make([]string, 0, len(missing))
+			for _, id := range missing {
+				ids = append(ids, id.String())
+			}
+			return GameDetail{}, &UnknownAssociationError{Field: "inspiration", IDs: ids}
+		}
+	}
+
+	_, err = tx.Exec(ctx, deleteRemovedGameInspirationsQuery, pgx.StrictNamedArgs{
+		"game_id":   gameID,
+		"keep":      inspirationIDs,
+		"viewer_id": userID,
+	})
+	if err != nil {
+		return GameDetail{}, classify(err)
+	}
+
+	if len(inspirationIDs) > 0 {
+		_, err = tx.Exec(ctx, insertGameInspirationsQuery, pgx.StrictNamedArgs{
+			"game_id":         gameID,
+			"inspiration_ids": inspirationIDs,
+		})
+		if err != nil {
+			return GameDetail{}, classify(err)
+		}
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return GameDetail{}, classify(err)
+	}
+
+	return GetGameByID(ctx, pool, gameID, userID)
+}
+
+const (
 	deleteRemovedGameLocationsQuery = `
 		DELETE FROM game_locations
 		WHERE game_id = @game_id
