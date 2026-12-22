@@ -285,3 +285,59 @@ func TestHandleEditGameInspirationsRejectsAMissingArray(t *testing.T) {
 		t.Fatalf("status = %d, want 422 (body %s)", status, raw)
 	}
 }
+
+func TestHandleCreateDraftCreditsTheGameThatInspiredIt(t *testing.T) {
+	srv, pool := newAuthedTestServer(t)
+	ctx := testContext(t)
+
+	insertAuthor(t, ctx, pool, testAuthorID)
+	seedStandaloneGame(t, ctx, pool, testGamePublishedOlder, "Origem", "published")
+
+	got := createDraft(t, srv.URL,
+		`{"title": "Derivado", "min_participants": 4, "max_participants": 20, "duration_min": 10, "duration_max": 15,
+			"inspired_by": "`+testGamePublishedOlder+`"}`)
+
+	if len(got.Inspirations) != 1 || got.Inspirations[0].ID != testGamePublishedOlder {
+		t.Errorf("inspirations = %+v, want Origem", got.Inspirations)
+	}
+
+	stored := storedInspirations(t, ctx, pool, got.ID)
+	if len(stored) != 1 || stored[0] != testGamePublishedOlder {
+		t.Errorf("stored = %v, want Origem", stored)
+	}
+}
+
+func TestHandleCreateDraftRejectsGamesThatCannotInspire(t *testing.T) {
+	srv, pool := newAuthedTestServer(t)
+	ctx := testContext(t)
+
+	insertAuthor(t, ctx, pool, testAuthorID)
+	seedStandaloneGame(t, ctx, pool, testGamePublishedNewer, "Original", "published")
+	seedStandaloneGame(t, ctx, pool, testGameDraft, "Rascunho alheio", "draft", testAuthorID)
+	insertGame(t, ctx, pool, testGame{
+		ID: testGameVariant, Title: "Variação", PublishState: "published",
+		OriginalID: ptr(testGamePublishedNewer),
+		CreatedAt:  time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC),
+	})
+	before := countGames(t, ctx, pool)
+
+	for name, id := range map[string]string{
+		"variation":    testGameVariant,
+		"hidden draft": testGameDraft,
+		"unknown":      testGameMissing,
+		"malformed":    "nope",
+	} {
+		t.Run(name, func(t *testing.T) {
+			status, raw, _ := postGame(t, srv.URL,
+				`{"title": "Derivado", "min_participants": 4, "max_participants": 20, "duration_min": 10, "duration_max": 15,
+					"inspired_by": "`+id+`"}`)
+			if status != http.StatusUnprocessableEntity {
+				t.Fatalf("status = %d, want 422 (body %s)", status, raw)
+			}
+		})
+	}
+
+	if after := countGames(t, ctx, pool); after != before {
+		t.Errorf("games = %d, want %d", after, before)
+	}
+}

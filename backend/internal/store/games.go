@@ -750,6 +750,7 @@ type Draft struct {
 	DurationMin     *int32
 	DurationMax     *int32
 	NoMaterials     bool
+	InspiredBy      *string
 }
 
 const createDraftQuery = `
@@ -787,6 +788,16 @@ func CreateDraft(
 		draft.NoMaterials).Scan(&gameID)
 	if err != nil {
 		return GameDetail{}, classify(err)
+	}
+
+	if draft.InspiredBy != nil {
+		ids := []string{*draft.InspiredBy}
+		if err := requireInspirations(ctx, tx, ids, authorID); err != nil {
+			return GameDetail{}, err
+		}
+		if err := insertInspirations(ctx, tx, gameID, ids); err != nil {
+			return GameDetail{}, err
+		}
 	}
 
 	return creditAuthor(ctx, pool, tx, gameID, authorID)
@@ -1271,6 +1282,43 @@ const (
 		ON CONFLICT DO NOTHING`
 )
 
+func requireInspirations(ctx context.Context, tx pgx.Tx, ids []string, userID string) error {
+	rows, err := tx.Query(ctx, unknownInspirationIDsQuery, pgx.StrictNamedArgs{
+		"ids":       ids,
+		"viewer_id": userID,
+	})
+	if err != nil {
+		return classify(err)
+	}
+
+	missing, err := pgx.CollectRows(rows, pgx.RowTo[pgtype.UUID])
+	if err != nil {
+		return classify(err)
+	}
+	if len(missing) == 0 {
+		return nil
+	}
+
+	unknown := make([]string, 0, len(missing))
+	for _, id := range missing {
+		unknown = append(unknown, id.String())
+	}
+
+	return &UnknownAssociationError{Field: "inspiration", IDs: unknown}
+}
+
+func insertInspirations(ctx context.Context, tx pgx.Tx, gameID string, ids []string) error {
+	_, err := tx.Exec(ctx, insertGameInspirationsQuery, pgx.StrictNamedArgs{
+		"game_id":         gameID,
+		"inspiration_ids": ids,
+	})
+	if err != nil {
+		return classify(err)
+	}
+
+	return nil
+}
+
 func EditGameInspirations(
 	ctx context.Context,
 	pool *pgxpool.Pool,
@@ -1293,24 +1341,8 @@ func EditGameInspirations(
 	}
 
 	if len(inspirationIDs) > 0 {
-		rows, err := tx.Query(ctx, unknownInspirationIDsQuery, pgx.StrictNamedArgs{
-			"ids":       inspirationIDs,
-			"viewer_id": userID,
-		})
-		if err != nil {
-			return GameDetail{}, classify(err)
-		}
-
-		missing, err := pgx.CollectRows(rows, pgx.RowTo[pgtype.UUID])
-		if err != nil {
-			return GameDetail{}, classify(err)
-		}
-		if len(missing) > 0 {
-			ids := make([]string, 0, len(missing))
-			for _, id := range missing {
-				ids = append(ids, id.String())
-			}
-			return GameDetail{}, &UnknownAssociationError{Field: "inspiration", IDs: ids}
+		if err := requireInspirations(ctx, tx, inspirationIDs, userID); err != nil {
+			return GameDetail{}, err
 		}
 	}
 
@@ -1324,12 +1356,8 @@ func EditGameInspirations(
 	}
 
 	if len(inspirationIDs) > 0 {
-		_, err = tx.Exec(ctx, insertGameInspirationsQuery, pgx.StrictNamedArgs{
-			"game_id":         gameID,
-			"inspiration_ids": inspirationIDs,
-		})
-		if err != nil {
-			return GameDetail{}, classify(err)
+		if err := insertInspirations(ctx, tx, gameID, inspirationIDs); err != nil {
+			return GameDetail{}, err
 		}
 	}
 

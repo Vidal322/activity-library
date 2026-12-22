@@ -407,6 +407,26 @@ func (req createDraftRequest) draft() store.Draft {
 	}
 }
 
+type createGameRequest struct {
+	createDraftRequest
+	InspiredBy *string `json:"inspired_by"`
+}
+
+func (req createGameRequest) validate() string {
+	if msg := req.createDraftRequest.validate(); msg != "" {
+		return msg
+	}
+
+	if req.InspiredBy != nil {
+		var parsed pgtype.UUID
+		if err := parsed.Scan(*req.InspiredBy); err != nil {
+			return "inspired_by is malformed"
+		}
+	}
+
+	return ""
+}
+
 func (s *Server) handleCreateDraft(w http.ResponseWriter, r *http.Request) {
 	userID, ok := userIDFromContext(r.Context())
 	if !ok {
@@ -414,7 +434,7 @@ func (s *Server) handleCreateDraft(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var req createDraftRequest
+	var req createGameRequest
 	if err := readJSON(w, r, &req); err != nil {
 		s.writeBadRequest(w, err.Error())
 		return
@@ -428,7 +448,10 @@ func (s *Server) handleCreateDraft(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	game, err := store.CreateDraft(r.Context(), s.pool, req.draft(), userID)
+	draft := req.draft()
+	draft.InspiredBy = req.InspiredBy
+
+	game, err := store.CreateDraft(r.Context(), s.pool, draft, userID)
 	if err != nil {
 		s.writeStoreError(w, r, err)
 		return
