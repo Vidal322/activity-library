@@ -205,12 +205,21 @@ export interface ParsedGame {
   blocks: { type: BlockType; content: string }[]
 }
 
+export interface GameLink {
+  id: string
+  title: string
+  description: string
+  image: string | null
+}
+
 export interface GameDetail extends GameSummary {
   own: GameSpine
   locations: Location[]
   materials: GameMaterial[]
   blocks: GameBlock[]
   variations: GameVariation[]
+  inspirations: GameLink[]
+  derivatives: GameLink[]
 }
 
 export type SortOrder = 'relevance' | 'newest' | 'title' | 'duration'
